@@ -1,6 +1,6 @@
 ---
 title: "CRM Data Migration, Beginner Toolkit: SQL for CRM People"
-description: "Never used SQL? Learn the eight queries every CRM migration needs, on a real 12-year-old lending database: counting, filtering, grouping, joining, finding duplicates, and the traps that hide bad data."
+description: "Never used SQL? Learn the 11 queries every CRM migration needs, on a real 12-year-old lending database: counting, filtering, grouping, joining, finding duplicates, and the traps that hide bad data."
 series: crm-data-migration
 part: 3
 label: "Beginner toolkit"
