@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta name="robots" content="noindex"><meta charset="utf-8"><title>CRM Data Migration, Beginner Toolkit: SQL for CRM People</title></head><body><h1>CRM Data Migration, Beginner Toolkit: SQL for CRM People</h1>
+<!DOCTYPE html>
+<html><head><meta content="noindex" name="robots"/><meta charset="utf-8"/><title>CRM Data Migration, Beginner Toolkit: SQL for CRM People</title></head><body><h1>CRM Data Migration, Beginner Toolkit: SQL for CRM People</h1>
 <p><em>Beginner toolkit for my series CRM Data Migration: From Legacy to
 Dataverse. Read it before Part 2. No SQL knowledge needed: every query
 is explained line by line, on the same lending bank's data.</em></p>
@@ -65,10 +66,10 @@ customer.</li>
 </ol>
 <p>Download it from GitHub: <strong><a href="https://github.com/Krish8714/loanhub-legacy">github.com/Krish8714/loanhub-legacy</a></strong>
 (free, MIT licence). You need Python 3.10 or later.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a aria-hidden="true" href="#cb1-1" tabindex="-1"></a><span class="ex">pip</span> install numpy pandas pyarrow</span>
-<span id="cb1-2"><a aria-hidden="true" href="#cb1-2" tabindex="-1"></a><span class="ex">python</span> generator/generate.py <span class="at">--scale</span> 1.0 <span class="at">--out</span> C:<span class="dt">\l</span>oanhub <span class="at">--format</span> csv</span>
-<span id="cb1-3"><a aria-hidden="true" href="#cb1-3" tabindex="-1"></a><span class="ex">sqlcmd</span> <span class="at">-S</span> . <span class="at">-i</span> sql/01_create_lendingstaging.sql</span>
-<span id="cb1-4"><a aria-hidden="true" href="#cb1-4" tabindex="-1"></a><span class="ex">sqlcmd</span> <span class="at">-S</span> . <span class="at">-d</span> LendingStaging <span class="at">-v</span> DataPath=<span class="st">"C:\loanhub\csv"</span> <span class="at">-i</span> C:<span class="dt">\l</span>oanhub<span class="dt">\b</span>ulk_load.sql</span></code></pre></div>
+<pre><code>pip install numpy pandas pyarrow
+python generator/generate.py --scale 1.0 --out C:\loanhub --format csv
+sqlcmd -S . -i sql/01_create_lendingstaging.sql
+sqlcmd -S . -d LendingStaging -v DataPath="C:\loanhub\csv" -i C:\loanhub\bulk_load.sql</code></pre>
 <p>The first line installs the Python libraries the generator uses. The
 second makes the data files (about a minute), the third creates the
 empty tables, and the fourth loads them. Want a quick first try? Use
@@ -90,8 +91,8 @@ The results appear in the grid below.</p>
 count</h3>
 <p><strong>The question:</strong> what does a customer row actually look
 like?</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb2-1"><a aria-hidden="true" href="#cb2-1" tabindex="-1"></a><span class="kw">SELECT</span> TOP <span class="dv">10</span> <span class="op">*</span></span>
-<span id="cb2-2"><a aria-hidden="true" href="#cb2-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer;</span></code></pre></div>
+<pre><code>SELECT TOP 10 *
+FROM src.customer;</code></pre>
 <p><strong>Line by line:</strong></p>
 <ul>
 <li><code>SELECT</code> means "show me". Every query that reads data
@@ -117,8 +118,8 @@ page):</p>
 You'll spot problems that no count will show you.</p>
 <h3 id="query-2-count-the-rows">Query 2: Count the rows</h3>
 <p><strong>The question:</strong> how many customers are there?</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a aria-hidden="true" href="#cb3-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers</span>
-<span id="cb3-2"><a aria-hidden="true" href="#cb3-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer;</span></code></pre></div>
+<pre><code>SELECT COUNT(*) AS customers
+FROM src.customer;</code></pre>
 <ul>
 <li><code>COUNT(*)</code> counts rows.</li>
 <li><code>AS customers</code> gives the result column a name. Without
@@ -126,9 +127,9 @@ it, SQL Server shows "(No column name)".</li>
 </ul>
 <p><strong>Result:</strong> <strong>609,999</strong>.</p>
 <p>Now try this:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb4-1"><a aria-hidden="true" href="#cb4-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>)   <span class="kw">AS</span> <span class="kw">all_rows</span>,</span>
-<span id="cb4-2"><a aria-hidden="true" href="#cb4-2" tabindex="-1"></a>       <span class="fu">COUNT</span>(pan) <span class="kw">AS</span> rows_with_pan</span>
-<span id="cb4-3"><a aria-hidden="true" href="#cb4-3" tabindex="-1"></a><span class="kw">FROM</span> src.customer;</span></code></pre></div>
+<pre><code>SELECT COUNT(*)   AS all_rows,
+       COUNT(pan) AS rows_with_pan
+FROM src.customer;</code></pre>
 <p><strong>Result:</strong> <code>all_rows</code> =
 <strong>609,999</strong>, <code>rows_with_pan</code> =
 <strong>593,520</strong>.</p>
@@ -141,18 +142,18 @@ data-quality number for the meeting.</p>
 the NULL trap</h3>
 <p><strong>The question:</strong> which customers have no PAN?</p>
 <p>Most people's first try:</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb5-1"><a aria-hidden="true" href="#cb5-1" tabindex="-1"></a><span class="co">-- Wrong: returns 0 rows</span></span>
-<span id="cb5-2"><a aria-hidden="true" href="#cb5-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.customer <span class="kw">WHERE</span> pan <span class="op">=</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<pre><code>-- Wrong: returns 0 rows
+SELECT COUNT(*) FROM src.customer WHERE pan = NULL;</code></pre>
 <p><strong>Result: 0.</strong> But we just saw that 16,479 customers
 have no PAN.</p>
 <p><strong>Why:</strong> NULL means "unknown". Is an unknown value equal
 to another unknown value? SQL's answer is "unknown", not "yes", so
 <code>= NULL</code> never matches anything. For NULL you must use
 <code>IS NULL</code>:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb6-1"><a aria-hidden="true" href="#cb6-1" tabindex="-1"></a><span class="co">-- Right</span></span>
-<span id="cb6-2"><a aria-hidden="true" href="#cb6-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_without_pan</span>
-<span id="cb6-3"><a aria-hidden="true" href="#cb6-3" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
-<span id="cb6-4"><a aria-hidden="true" href="#cb6-4" tabindex="-1"></a><span class="kw">WHERE</span> pan <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<pre><code>-- Right
+SELECT COUNT(*) AS customers_without_pan
+FROM src.customer
+WHERE pan IS NULL;</code></pre>
 <p><strong>Result: 16,479.</strong></p>
 <ul>
 <li><code>WHERE</code> keeps only the rows where the condition is
@@ -161,11 +162,11 @@ true.</li>
 ways to test for NULL.</li>
 </ul>
 <p>A few more filters you'll use every day:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a aria-hidden="true" href="#cb7-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.app_user <span class="kw">WHERE</span> is_active <span class="op">=</span> <span class="dv">0</span>;                  <span class="co">-- users who left: 940</span></span>
-<span id="cb7-2"><a aria-hidden="true" href="#cb7-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.customer <span class="kw">WHERE</span> city <span class="op">=</span> <span class="st">'Hyderabad'</span>;             <span class="co">-- one city</span></span>
-<span id="cb7-3"><a aria-hidden="true" href="#cb7-3" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.customer <span class="kw">WHERE</span> mobile <span class="kw">LIKE</span> <span class="st">'+91%'</span>;             <span class="co">-- mobiles typed with +91</span></span>
-<span id="cb7-4"><a aria-hidden="true" href="#cb7-4" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.loan_application</span>
-<span id="cb7-5"><a aria-hidden="true" href="#cb7-5" tabindex="-1"></a><span class="kw">WHERE</span> requested_amount <span class="kw">BETWEEN</span> <span class="dv">100000</span> <span class="kw">AND</span> <span class="dv">500000</span>;                       <span class="co">-- 1 to 5 lakh, both ends included</span></span></code></pre></div>
+<pre><code>SELECT COUNT(*) FROM src.app_user WHERE is_active = 0;                  -- users who left: 940
+SELECT COUNT(*) FROM src.customer WHERE city = 'Hyderabad';             -- one city
+SELECT COUNT(*) FROM src.customer WHERE mobile LIKE '+91%';             -- mobiles typed with +91
+SELECT COUNT(*) FROM src.loan_application
+WHERE requested_amount BETWEEN 100000 AND 500000;                       -- 1 to 5 lakh, both ends included</code></pre>
 <ul>
 <li><code>=</code>, <code>&lt;&gt;</code> (not equal),
 <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code>,
@@ -180,10 +181,10 @@ brackets when you mix them.</li>
 newest rows</h3>
 <p><strong>The question:</strong> what are the most recent loan
 applications?</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb8-1"><a aria-hidden="true" href="#cb8-1" tabindex="-1"></a><span class="kw">SELECT</span> TOP <span class="dv">5</span> loan_number, status, requested_amount, submitted_on</span>
-<span id="cb8-2"><a aria-hidden="true" href="#cb8-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
-<span id="cb8-3"><a aria-hidden="true" href="#cb8-3" tabindex="-1"></a><span class="kw">WHERE</span> submitted_on <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
-<span id="cb8-4"><a aria-hidden="true" href="#cb8-4" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> submitted_on <span class="kw">DESC</span>;</span></code></pre></div>
+<pre><code>SELECT TOP 5 loan_number, status, requested_amount, submitted_on
+FROM src.loan_application
+WHERE submitted_on IS NOT NULL
+ORDER BY submitted_on DESC;</code></pre>
 <ul>
 <li>List the columns you want instead of <code>*</code>. It's faster and
 easier to read.</li>
@@ -199,10 +200,10 @@ Good: it confirms the copy is recent.</p>
 5: Group and count, and the mess a normal count hides</h3>
 <p><strong>The question:</strong> how many loans are there in each
 status?</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb9-1"><a aria-hidden="true" href="#cb9-1" tabindex="-1"></a><span class="kw">SELECT</span> status, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
-<span id="cb9-2"><a aria-hidden="true" href="#cb9-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
-<span id="cb9-3"><a aria-hidden="true" href="#cb9-3" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> status</span>
-<span id="cb9-4"><a aria-hidden="true" href="#cb9-4" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> loans <span class="kw">DESC</span>;</span></code></pre></div>
+<pre><code>SELECT status, COUNT(*) AS loans
+FROM src.loan_application
+GROUP BY status
+ORDER BY loans DESC;</code></pre>
 <ul>
 <li><code>GROUP BY status</code> puts all rows with the same status
 together.</li>
@@ -217,10 +218,10 @@ years ago.</p>
 <ul><li><strong>Closed</strong> — loans: 532,221</li><li><strong>Rejected</strong> — loans: 356,514</li><li><strong>Cancelled</strong> — loans: 115,199</li><li><strong>Disbursed</strong> — loans: 93,890</li><li><strong>Draft</strong> — loans: 34,522</li><li><strong>Approved</strong> — loans: 5,862</li><li><strong>Submitted</strong> — loans: 5,840</li><li><strong>Under Review</strong> — loans: 5,768</li><li><strong>Apprvd</strong> — loans: 32</li></ul>
 <p>Nine looks almost clean. <strong>It isn't.</strong> Run the same
 query with one change:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb10-1"><a aria-hidden="true" href="#cb10-1" tabindex="-1"></a><span class="kw">SELECT</span> status COLLATE Latin1_General_CS_AS <span class="kw">AS</span> status_exact, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
-<span id="cb10-2"><a aria-hidden="true" href="#cb10-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
-<span id="cb10-3"><a aria-hidden="true" href="#cb10-3" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> status COLLATE Latin1_General_CS_AS</span>
-<span id="cb10-4"><a aria-hidden="true" href="#cb10-4" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> loans <span class="kw">DESC</span>;</span></code></pre></div>
+<pre><code>SELECT status COLLATE Latin1_General_CS_AS AS status_exact, COUNT(*) AS loans
+FROM src.loan_application
+GROUP BY status COLLATE Latin1_General_CS_AS
+ORDER BY loans DESC;</code></pre>
 <p><strong>Result: 25 different values.</strong> <code>Closed</code>,
 <code>CLOSED</code>, <code>closed </code> (with a space at the end), and
 the same for every status.</p>
@@ -245,17 +246,17 @@ status. Always profile with an exact comparison, then clean with
 <code>status &lt;&gt; RTRIM(status)</code>, because SQL Server ignores
 trailing spaces in that comparison too. Compare the byte length
 instead:</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb11-1"><a aria-hidden="true" href="#cb11-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> statuses_with_trailing_space</span>
-<span id="cb11-2"><a aria-hidden="true" href="#cb11-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
-<span id="cb11-3"><a aria-hidden="true" href="#cb11-3" tabindex="-1"></a><span class="kw">WHERE</span> DATALENGTH(status) <span class="op">&lt;&gt;</span> DATALENGTH(<span class="fu">RTRIM</span>(status));</span></code></pre></div>
+<pre><code>SELECT COUNT(*) AS statuses_with_trailing_space
+FROM src.loan_application
+WHERE DATALENGTH(status) &lt;&gt; DATALENGTH(RTRIM(status));</code></pre>
 <h3 id="query-6-join-two-tables-and-find-the-rows-that-dont-match">Query
 6: Join two tables, and find the rows that don't match</h3>
 <p><strong>The question:</strong> show each loan with its customer's
 name. Then: which loans have no customer?</p>
-<div class="sourceCode" id="cb12"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb12-1"><a aria-hidden="true" href="#cb12-1" tabindex="-1"></a><span class="kw">SELECT</span> TOP <span class="dv">10</span> l.loan_number, l.status, c.full_name, c.city</span>
-<span id="cb12-2"><a aria-hidden="true" href="#cb12-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
-<span id="cb12-3"><a aria-hidden="true" href="#cb12-3" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.customer <span class="kw">AS</span> c</span>
-<span id="cb12-4"><a aria-hidden="true" href="#cb12-4" tabindex="-1"></a>    <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id;</span></code></pre></div>
+<pre><code>SELECT TOP 10 l.loan_number, l.status, c.full_name, c.city
+FROM src.loan_application AS l
+INNER JOIN src.customer AS c
+    ON c.customer_id = l.customer_id;</code></pre>
 <ul>
 <li><code>AS l</code> and <code>AS c</code> are short nicknames
 (aliases), so you can write <code>l.loan_number</code> instead of
@@ -266,9 +267,9 @@ loan's <code>customer_id</code>. This is exactly what a lookup is in
 Dataverse.</li>
 </ul>
 <p>Now count both ways:</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb13-1"><a aria-hidden="true" href="#cb13-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.loan_application;                                <span class="co">-- 1,149,848 loans</span></span>
-<span id="cb13-2"><a aria-hidden="true" href="#cb13-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.loan_application l</span>
-<span id="cb13-3"><a aria-hidden="true" href="#cb13-3" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.customer c <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id;              <span class="co">-- 1,144,113</span></span></code></pre></div>
+<pre><code>SELECT COUNT(*) FROM src.loan_application;                                -- 1,149,848 loans
+SELECT COUNT(*) FROM src.loan_application l
+INNER JOIN src.customer c ON c.customer_id = l.customer_id;              -- 1,144,113</code></pre>
 <p><strong>5,735 loans disappeared.</strong> An <code>INNER JOIN</code>
 keeps only the rows that match on both sides. Loans whose customer
 doesn't exist simply vanish from the result,
@@ -276,11 +277,11 @@ doesn't exist simply vanish from the result,
 <p>To <strong>find</strong> them, use a <code>LEFT JOIN</code>: it keeps
 every loan, and fills the customer columns with NULL when there's no
 match.</p>
-<div class="sourceCode" id="cb14"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb14-1"><a aria-hidden="true" href="#cb14-1" tabindex="-1"></a><span class="kw">SELECT</span> l.loan_id, l.loan_number, l.customer_id</span>
-<span id="cb14-2"><a aria-hidden="true" href="#cb14-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
-<span id="cb14-3"><a aria-hidden="true" href="#cb14-3" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">JOIN</span> src.customer <span class="kw">AS</span> c</span>
-<span id="cb14-4"><a aria-hidden="true" href="#cb14-4" tabindex="-1"></a>    <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id</span>
-<span id="cb14-5"><a aria-hidden="true" href="#cb14-5" tabindex="-1"></a><span class="kw">WHERE</span> c.customer_id <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<pre><code>SELECT l.loan_id, l.loan_number, l.customer_id
+FROM src.loan_application AS l
+LEFT JOIN src.customer AS c
+    ON c.customer_id = l.customer_id
+WHERE c.customer_id IS NULL;</code></pre>
 <p><strong>Result: 5,735 orphan loans.</strong> In Dataverse a lookup
 can't point to a customer that doesn't exist, so every one of these
 would fail during the load. Now they're a list you can hand to the
@@ -294,27 +295,27 @@ read</li><li><strong><code>FULL OUTER JOIN</code></strong> — Keeps: Every row 
 <p><strong>Joining three tables:</strong> keep adding
 <code>JOIN ... ON ...</code>, one per table. Which products are most
 popular in Hyderabad?</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb15-1"><a aria-hidden="true" href="#cb15-1" tabindex="-1"></a><span class="kw">SELECT</span> p.product_name, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
-<span id="cb15-2"><a aria-hidden="true" href="#cb15-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
-<span id="cb15-3"><a aria-hidden="true" href="#cb15-3" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.customer     <span class="kw">AS</span> c <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id</span>
-<span id="cb15-4"><a aria-hidden="true" href="#cb15-4" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.loan_product <span class="kw">AS</span> p <span class="kw">ON</span> p.product_id  <span class="op">=</span> l.product_id</span>
-<span id="cb15-5"><a aria-hidden="true" href="#cb15-5" tabindex="-1"></a><span class="kw">WHERE</span> c.city <span class="op">=</span> <span class="st">'Hyderabad'</span></span>
-<span id="cb15-6"><a aria-hidden="true" href="#cb15-6" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> p.product_name</span>
-<span id="cb15-7"><a aria-hidden="true" href="#cb15-7" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> loans <span class="kw">DESC</span>;</span></code></pre></div>
+<pre><code>SELECT p.product_name, COUNT(*) AS loans
+FROM src.loan_application AS l
+INNER JOIN src.customer     AS c ON c.customer_id = l.customer_id
+INNER JOIN src.loan_product AS p ON p.product_id  = l.product_id
+WHERE c.city = 'Hyderabad'
+GROUP BY p.product_name
+ORDER BY loans DESC;</code></pre>
 <p><strong>Result:</strong> Personal Loan 12,842, Gold Loan 8,499, Home
 Loan 8,375 at the top. Each <code>JOIN</code> brings in one more table,
 and each <code>ON</code> says how it connects. Read it from the top:
 loans, with their customer, with their product.</p>
 <p><strong>The same pattern answers the owner question:</strong></p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb16-1"><a aria-hidden="true" href="#cb16-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="cf">CASE</span> <span class="cf">WHEN</span> u.user_id <span class="kw">IS</span> <span class="kw">NULL</span> <span class="cf">THEN</span> <span class="st">'Unknown user'</span></span>
-<span id="cb16-2"><a aria-hidden="true" href="#cb16-2" tabindex="-1"></a>            <span class="cf">WHEN</span> u.is_active <span class="op">=</span> <span class="dv">1</span>   <span class="cf">THEN</span> <span class="st">'Active'</span></span>
-<span id="cb16-3"><a aria-hidden="true" href="#cb16-3" tabindex="-1"></a>            <span class="cf">ELSE</span> <span class="st">'Left the bank'</span> <span class="cf">END</span> <span class="kw">AS</span> owner_state,</span>
-<span id="cb16-4"><a aria-hidden="true" href="#cb16-4" tabindex="-1"></a>       <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
-<span id="cb16-5"><a aria-hidden="true" href="#cb16-5" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
-<span id="cb16-6"><a aria-hidden="true" href="#cb16-6" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">JOIN</span> src.app_user <span class="kw">AS</span> u <span class="kw">ON</span> u.user_id <span class="op">=</span> l.owner_id</span>
-<span id="cb16-7"><a aria-hidden="true" href="#cb16-7" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> <span class="cf">CASE</span> <span class="cf">WHEN</span> u.user_id <span class="kw">IS</span> <span class="kw">NULL</span> <span class="cf">THEN</span> <span class="st">'Unknown user'</span></span>
-<span id="cb16-8"><a aria-hidden="true" href="#cb16-8" tabindex="-1"></a>              <span class="cf">WHEN</span> u.is_active <span class="op">=</span> <span class="dv">1</span>   <span class="cf">THEN</span> <span class="st">'Active'</span></span>
-<span id="cb16-9"><a aria-hidden="true" href="#cb16-9" tabindex="-1"></a>              <span class="cf">ELSE</span> <span class="st">'Left the bank'</span> <span class="cf">END</span>;</span></code></pre></div>
+<pre><code>SELECT CASE WHEN u.user_id IS NULL THEN 'Unknown user'
+            WHEN u.is_active = 1   THEN 'Active'
+            ELSE 'Left the bank' END AS owner_state,
+       COUNT(*) AS loans
+FROM src.loan_application AS l
+LEFT JOIN src.app_user AS u ON u.user_id = l.owner_id
+GROUP BY CASE WHEN u.user_id IS NULL THEN 'Unknown user'
+              WHEN u.is_active = 1   THEN 'Active'
+              ELSE 'Left the bank' END;</code></pre>
 <ul>
 <li><code>CASE WHEN ... THEN ... ELSE ... END</code> turns values into
 labels, like a calculated column.</li>
@@ -332,14 +333,14 @@ another query. SQL runs the inner question first and uses its answer in
 the outer one.</p>
 <p><strong>The question:</strong> which customers have more than 3
 loans?</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb17-1"><a aria-hidden="true" href="#cb17-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_with_4_plus_loans</span>
-<span id="cb17-2"><a aria-hidden="true" href="#cb17-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
-<span id="cb17-3"><a aria-hidden="true" href="#cb17-3" tabindex="-1"></a><span class="kw">WHERE</span> customer_id <span class="kw">IN</span> (</span>
-<span id="cb17-4"><a aria-hidden="true" href="#cb17-4" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id</span>
-<span id="cb17-5"><a aria-hidden="true" href="#cb17-5" tabindex="-1"></a>    <span class="kw">FROM</span> src.loan_application</span>
-<span id="cb17-6"><a aria-hidden="true" href="#cb17-6" tabindex="-1"></a>    <span class="kw">GROUP</span> <span class="kw">BY</span> customer_id</span>
-<span id="cb17-7"><a aria-hidden="true" href="#cb17-7" tabindex="-1"></a>    <span class="kw">HAVING</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="op">&gt;</span> <span class="dv">3</span></span>
-<span id="cb17-8"><a aria-hidden="true" href="#cb17-8" tabindex="-1"></a>);</span></code></pre></div>
+<pre><code>SELECT COUNT(*) AS customers_with_4_plus_loans
+FROM src.customer
+WHERE customer_id IN (
+    SELECT customer_id
+    FROM src.loan_application
+    GROUP BY customer_id
+    HAVING COUNT(*) &gt; 3
+);</code></pre>
 <ul>
 <li>The inner query lists every <code>customer_id</code> that has more
 than 3 loans.</li>
@@ -350,13 +351,13 @@ ID is in that list.</li>
 customer has is 12.)</p>
 <p><strong>The question:</strong> which customers have
 <strong>no</strong> loans at all?</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb18-1"><a aria-hidden="true" href="#cb18-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_without_loans</span>
-<span id="cb18-2"><a aria-hidden="true" href="#cb18-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer <span class="kw">AS</span> c</span>
-<span id="cb18-3"><a aria-hidden="true" href="#cb18-3" tabindex="-1"></a><span class="kw">WHERE</span> <span class="kw">NOT</span> <span class="kw">EXISTS</span> (</span>
-<span id="cb18-4"><a aria-hidden="true" href="#cb18-4" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="dv">1</span></span>
-<span id="cb18-5"><a aria-hidden="true" href="#cb18-5" tabindex="-1"></a>    <span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
-<span id="cb18-6"><a aria-hidden="true" href="#cb18-6" tabindex="-1"></a>    <span class="kw">WHERE</span> l.customer_id <span class="op">=</span> c.customer_id</span>
-<span id="cb18-7"><a aria-hidden="true" href="#cb18-7" tabindex="-1"></a>);</span></code></pre></div>
+<pre><code>SELECT COUNT(*) AS customers_without_loans
+FROM src.customer AS c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM src.loan_application AS l
+    WHERE l.customer_id = c.customer_id
+);</code></pre>
 <ul>
 <li><code>EXISTS ( ... )</code> is true if the inner query finds
 <strong>at least one</strong> row. <code>NOT EXISTS</code> is true if it
@@ -378,25 +379,25 @@ same NULL reason as Query 3. <code>NOT EXISTS</code> doesn't have that
 problem, so make it your habit.</p>
 <p><strong>One more kind: a subquery that returns one value.</strong>
 Which loans asked for more than the average for their product?</p>
-<div class="sourceCode" id="cb19"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb19-1"><a aria-hidden="true" href="#cb19-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> above_product_average</span>
-<span id="cb19-2"><a aria-hidden="true" href="#cb19-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
-<span id="cb19-3"><a aria-hidden="true" href="#cb19-3" tabindex="-1"></a><span class="kw">WHERE</span> l.requested_amount <span class="op">&gt;</span> (</span>
-<span id="cb19-4"><a aria-hidden="true" href="#cb19-4" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="fu">AVG</span>(x.requested_amount)</span>
-<span id="cb19-5"><a aria-hidden="true" href="#cb19-5" tabindex="-1"></a>    <span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> x</span>
-<span id="cb19-6"><a aria-hidden="true" href="#cb19-6" tabindex="-1"></a>    <span class="kw">WHERE</span> x.product_id <span class="op">=</span> l.product_id</span>
-<span id="cb19-7"><a aria-hidden="true" href="#cb19-7" tabindex="-1"></a>);</span></code></pre></div>
+<pre><code>SELECT COUNT(*) AS above_product_average
+FROM src.loan_application AS l
+WHERE l.requested_amount &gt; (
+    SELECT AVG(x.requested_amount)
+    FROM src.loan_application AS x
+    WHERE x.product_id = l.product_id
+);</code></pre>
 <p><strong>Result: 478,649 loans.</strong> The inner query calculates
 the average for the outer loan's product, and the outer query compares
 against it.</p>
 <h3 id="query-8-find-duplicate-customers">Query 8: Find duplicate
 customers</h3>
 <p><strong>The question:</strong> how many customers share a PAN?</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb20-1"><a aria-hidden="true" href="#cb20-1" tabindex="-1"></a><span class="kw">SELECT</span> pan, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers</span>
-<span id="cb20-2"><a aria-hidden="true" href="#cb20-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
-<span id="cb20-3"><a aria-hidden="true" href="#cb20-3" tabindex="-1"></a><span class="kw">WHERE</span> pan <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
-<span id="cb20-4"><a aria-hidden="true" href="#cb20-4" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> pan</span>
-<span id="cb20-5"><a aria-hidden="true" href="#cb20-5" tabindex="-1"></a><span class="kw">HAVING</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="op">&gt;</span> <span class="dv">1</span></span>
-<span id="cb20-6"><a aria-hidden="true" href="#cb20-6" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> customers <span class="kw">DESC</span>;</span></code></pre></div>
+<pre><code>SELECT pan, COUNT(*) AS customers
+FROM src.customer
+WHERE pan IS NOT NULL
+GROUP BY pan
+HAVING COUNT(*) &gt; 1
+ORDER BY customers DESC;</code></pre>
 <ul>
 <li><code>GROUP BY pan</code> makes one group per PAN.</li>
 <li><code>HAVING COUNT(*) &gt; 1</code> keeps only the groups with more
@@ -407,9 +408,9 @@ filters groups after.</li>
 <p><strong>Result: 13,110 PANs</strong> are used by two customers each,
 so <strong>26,220 rows</strong> are involved.</p>
 <p>Look at one pair:</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb21-1"><a aria-hidden="true" href="#cb21-1" tabindex="-1"></a><span class="kw">SELECT</span> customer_id, full_name, pan, mobile, date_of_birth</span>
-<span id="cb21-2"><a aria-hidden="true" href="#cb21-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
-<span id="cb21-3"><a aria-hidden="true" href="#cb21-3" tabindex="-1"></a><span class="kw">WHERE</span> pan <span class="op">=</span> <span class="st">'AABPA0063M'</span>;</span></code></pre></div>
+<pre><code>SELECT customer_id, full_name, pan, mobile, date_of_birth
+FROM src.customer
+WHERE pan = 'AABPA0063M';</code></pre>
 <p>Customer 99937 is <code>Kiran Naidu</code>; customer 608899 is
 <code>Kiran Naidu </code> (with a space at the end). Same PAN, same
 mobile, same date of birth. It's the same person, entered twice.</p>
@@ -422,11 +423,11 @@ is an honest number.</p>
 "inactive for 7 years"</h3>
 <p><strong>The question:</strong> how many customers haven't been
 touched for 7 years?</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb22-1"><a aria-hidden="true" href="#cb22-1" tabindex="-1"></a><span class="kw">DECLARE</span> @AsOf <span class="dt">date</span> <span class="op">=</span> <span class="st">'2026-11-15'</span>;     <span class="co">-- the day the copy was taken</span></span>
-<span id="cb22-2"><a aria-hidden="true" href="#cb22-2" tabindex="-1"></a></span>
-<span id="cb22-3"><a aria-hidden="true" href="#cb22-3" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_untouched_7y</span>
-<span id="cb22-4"><a aria-hidden="true" href="#cb22-4" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
-<span id="cb22-5"><a aria-hidden="true" href="#cb22-5" tabindex="-1"></a><span class="kw">WHERE</span> modified_on <span class="op">&lt;</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">7</span>, @AsOf);</span></code></pre></div>
+<pre><code>DECLARE @AsOf date = '2026-11-15';     -- the day the copy was taken
+
+SELECT COUNT(*) AS customers_untouched_7y
+FROM src.customer
+WHERE modified_on &lt; DATEADD(YEAR, -7, @AsOf);</code></pre>
 <ul>
 <li><code>DECLARE @AsOf date = '...'</code> creates a variable: a named
 value you can reuse. Using the copy date instead of
@@ -449,36 +450,36 @@ write them one at a time.</p>
 <p>A CTE (common table expression) is a named, temporary result that you
 define with <code>WITH</code> and then use like a table, only inside
 that one query.</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb23-1"><a aria-hidden="true" href="#cb23-1" tabindex="-1"></a><span class="kw">DECLARE</span> @AsOf <span class="dt">date</span> <span class="op">=</span> <span class="st">'2026-11-15'</span>;</span>
-<span id="cb23-2"><a aria-hidden="true" href="#cb23-2" tabindex="-1"></a></span>
-<span id="cb23-3"><a aria-hidden="true" href="#cb23-3" tabindex="-1"></a><span class="kw">WITH</span> touches <span class="kw">AS</span> (                                   <span class="co">-- step 1: every activity date, from three tables</span></span>
-<span id="cb23-4"><a aria-hidden="true" href="#cb23-4" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, modified_on <span class="kw">AS</span> touched_on <span class="kw">FROM</span> src.customer</span>
-<span id="cb23-5"><a aria-hidden="true" href="#cb23-5" tabindex="-1"></a>    <span class="kw">UNION</span> <span class="kw">ALL</span></span>
-<span id="cb23-6"><a aria-hidden="true" href="#cb23-6" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, modified_on               <span class="kw">FROM</span> src.loan_application</span>
-<span id="cb23-7"><a aria-hidden="true" href="#cb23-7" tabindex="-1"></a>    <span class="kw">UNION</span> <span class="kw">ALL</span></span>
-<span id="cb23-8"><a aria-hidden="true" href="#cb23-8" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, created_on                <span class="kw">FROM</span> src.call_note</span>
-<span id="cb23-9"><a aria-hidden="true" href="#cb23-9" tabindex="-1"></a>),</span>
-<span id="cb23-10"><a aria-hidden="true" href="#cb23-10" tabindex="-1"></a>last_touch <span class="kw">AS</span> (                                     <span class="co">-- step 2: the latest date per customer</span></span>
-<span id="cb23-11"><a aria-hidden="true" href="#cb23-11" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, <span class="fu">MAX</span>(touched_on) <span class="kw">AS</span> last_activity</span>
-<span id="cb23-12"><a aria-hidden="true" href="#cb23-12" tabindex="-1"></a>    <span class="kw">FROM</span> touches</span>
-<span id="cb23-13"><a aria-hidden="true" href="#cb23-13" tabindex="-1"></a>    <span class="kw">GROUP</span> <span class="kw">BY</span> customer_id</span>
-<span id="cb23-14"><a aria-hidden="true" href="#cb23-14" tabindex="-1"></a>)</span>
-<span id="cb23-15"><a aria-hidden="true" href="#cb23-15" tabindex="-1"></a><span class="kw">SELECT</span> <span class="cf">CASE</span>                                          <span class="co">-- step 3: put each customer in a band</span></span>
-<span id="cb23-16"><a aria-hidden="true" href="#cb23-16" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">2</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'1. Last 2 years'</span></span>
-<span id="cb23-17"><a aria-hidden="true" href="#cb23-17" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">5</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'2. 2-5 years'</span></span>
-<span id="cb23-18"><a aria-hidden="true" href="#cb23-18" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">7</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'3. 5-7 years'</span></span>
-<span id="cb23-19"><a aria-hidden="true" href="#cb23-19" tabindex="-1"></a>         <span class="cf">ELSE</span> <span class="st">'4. Over 7 years'</span></span>
-<span id="cb23-20"><a aria-hidden="true" href="#cb23-20" tabindex="-1"></a>       <span class="cf">END</span> <span class="kw">AS</span> activity_band,</span>
-<span id="cb23-21"><a aria-hidden="true" href="#cb23-21" tabindex="-1"></a>       <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers</span>
-<span id="cb23-22"><a aria-hidden="true" href="#cb23-22" tabindex="-1"></a><span class="kw">FROM</span> src.customer <span class="kw">AS</span> c</span>
-<span id="cb23-23"><a aria-hidden="true" href="#cb23-23" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> last_touch <span class="kw">AS</span> lt <span class="kw">ON</span> lt.customer_id <span class="op">=</span> c.customer_id</span>
-<span id="cb23-24"><a aria-hidden="true" href="#cb23-24" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> <span class="cf">CASE</span></span>
-<span id="cb23-25"><a aria-hidden="true" href="#cb23-25" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">2</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'1. Last 2 years'</span></span>
-<span id="cb23-26"><a aria-hidden="true" href="#cb23-26" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">5</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'2. 2-5 years'</span></span>
-<span id="cb23-27"><a aria-hidden="true" href="#cb23-27" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">7</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'3. 5-7 years'</span></span>
-<span id="cb23-28"><a aria-hidden="true" href="#cb23-28" tabindex="-1"></a>         <span class="cf">ELSE</span> <span class="st">'4. Over 7 years'</span></span>
-<span id="cb23-29"><a aria-hidden="true" href="#cb23-29" tabindex="-1"></a>       <span class="cf">END</span></span>
-<span id="cb23-30"><a aria-hidden="true" href="#cb23-30" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> activity_band;</span></code></pre></div>
+<pre><code>DECLARE @AsOf date = '2026-11-15';
+
+WITH touches AS (                                   -- step 1: every activity date, from three tables
+    SELECT customer_id, modified_on AS touched_on FROM src.customer
+    UNION ALL
+    SELECT customer_id, modified_on               FROM src.loan_application
+    UNION ALL
+    SELECT customer_id, created_on                FROM src.call_note
+),
+last_touch AS (                                     -- step 2: the latest date per customer
+    SELECT customer_id, MAX(touched_on) AS last_activity
+    FROM touches
+    GROUP BY customer_id
+)
+SELECT CASE                                          -- step 3: put each customer in a band
+         WHEN lt.last_activity &gt;= DATEADD(YEAR, -2, @AsOf) THEN '1. Last 2 years'
+         WHEN lt.last_activity &gt;= DATEADD(YEAR, -5, @AsOf) THEN '2. 2-5 years'
+         WHEN lt.last_activity &gt;= DATEADD(YEAR, -7, @AsOf) THEN '3. 5-7 years'
+         ELSE '4. Over 7 years'
+       END AS activity_band,
+       COUNT(*) AS customers
+FROM src.customer AS c
+INNER JOIN last_touch AS lt ON lt.customer_id = c.customer_id
+GROUP BY CASE
+         WHEN lt.last_activity &gt;= DATEADD(YEAR, -2, @AsOf) THEN '1. Last 2 years'
+         WHEN lt.last_activity &gt;= DATEADD(YEAR, -5, @AsOf) THEN '2. 2-5 years'
+         WHEN lt.last_activity &gt;= DATEADD(YEAR, -7, @AsOf) THEN '3. 5-7 years'
+         ELSE '4. Over 7 years'
+       END
+ORDER BY activity_band;</code></pre>
 <p><strong>Line by line:</strong></p>
 <ul>
 <li><code>WITH touches AS ( ... )</code> defines step 1.
@@ -508,18 +509,18 @@ record to keep (ROW_NUMBER)</h3>
 <strong>one</strong> customer per PAN should go to Dataverse: usually
 the one updated most recently. <code>ROW_NUMBER()</code> numbers the
 rows inside each group, so you can pick it.</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb24-1"><a aria-hidden="true" href="#cb24-1" tabindex="-1"></a><span class="kw">WITH</span> ranked <span class="kw">AS</span> (</span>
-<span id="cb24-2"><a aria-hidden="true" href="#cb24-2" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, full_name, pan, modified_on,</span>
-<span id="cb24-3"><a aria-hidden="true" href="#cb24-3" tabindex="-1"></a>           <span class="fu">ROW_NUMBER</span>() <span class="kw">OVER</span> (</span>
-<span id="cb24-4"><a aria-hidden="true" href="#cb24-4" tabindex="-1"></a>               <span class="kw">PARTITION</span> <span class="kw">BY</span> pan                         <span class="co">-- one group per PAN</span></span>
-<span id="cb24-5"><a aria-hidden="true" href="#cb24-5" tabindex="-1"></a>               <span class="kw">ORDER</span> <span class="kw">BY</span> modified_on <span class="kw">DESC</span>, customer_id   <span class="co">-- newest first; lowest ID breaks ties</span></span>
-<span id="cb24-6"><a aria-hidden="true" href="#cb24-6" tabindex="-1"></a>           ) <span class="kw">AS</span> rn</span>
-<span id="cb24-7"><a aria-hidden="true" href="#cb24-7" tabindex="-1"></a>    <span class="kw">FROM</span> src.customer</span>
-<span id="cb24-8"><a aria-hidden="true" href="#cb24-8" tabindex="-1"></a>    <span class="kw">WHERE</span> pan <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
-<span id="cb24-9"><a aria-hidden="true" href="#cb24-9" tabindex="-1"></a>)</span>
-<span id="cb24-10"><a aria-hidden="true" href="#cb24-10" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">SUM</span>(<span class="cf">CASE</span> <span class="cf">WHEN</span> rn <span class="op">=</span> <span class="dv">1</span> <span class="cf">THEN</span> <span class="dv">1</span> <span class="cf">ELSE</span> <span class="dv">0</span> <span class="cf">END</span>) <span class="kw">AS</span> <span class="kw">keep</span>,</span>
-<span id="cb24-11"><a aria-hidden="true" href="#cb24-11" tabindex="-1"></a>       <span class="fu">SUM</span>(<span class="cf">CASE</span> <span class="cf">WHEN</span> rn <span class="op">&gt;</span> <span class="dv">1</span> <span class="cf">THEN</span> <span class="dv">1</span> <span class="cf">ELSE</span> <span class="dv">0</span> <span class="cf">END</span>) <span class="kw">AS</span> duplicates_to_merge</span>
-<span id="cb24-12"><a aria-hidden="true" href="#cb24-12" tabindex="-1"></a><span class="kw">FROM</span> ranked;</span></code></pre></div>
+<pre><code>WITH ranked AS (
+    SELECT customer_id, full_name, pan, modified_on,
+           ROW_NUMBER() OVER (
+               PARTITION BY pan                         -- one group per PAN
+               ORDER BY modified_on DESC, customer_id   -- newest first; lowest ID breaks ties
+           ) AS rn
+    FROM src.customer
+    WHERE pan IS NOT NULL
+)
+SELECT SUM(CASE WHEN rn = 1 THEN 1 ELSE 0 END) AS keep,
+       SUM(CASE WHEN rn &gt; 1 THEN 1 ELSE 0 END) AS duplicates_to_merge
+FROM ranked;</code></pre>
 <ul>
 <li><code>ROW_NUMBER() OVER ( ... )</code> is a <strong>window
 function</strong>: it calculates something for each row while looking at
