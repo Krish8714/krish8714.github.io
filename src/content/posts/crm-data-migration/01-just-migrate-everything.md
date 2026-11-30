@@ -11,7 +11,7 @@ tags: [Data Migration, Dataverse, SQL Server, Scoping, Dynamics 365]
 
 *Part 1 of my series CRM Data Migration: From Legacy to Dataverse. One lending bank, one real migration, from the first meeting to the go-live weekend. We use SQL Server, SSIS, KingswaySoft and Azure Data Factory.*
 
-*New to SQL? A beginner part, SQL for CRM people, is coming next in this series, and it explains queries like the ones below from zero.*
+*New to SQL? Read the beginner toolkit [SQL for CRM People](/posts/crm-data-migration/01a-toolkit-sql-for-crm-people/) first: it explains queries like the ones below from zero.*
 
 > **"Just move all the data" is not a plan. It means nobody has made a plan yet.**
 
