@@ -1,0 +1,782 @@
+<!doctype html><html><head><meta name="robots" content="noindex"><meta charset="utf-8"><title>CRM Data Migration, Beginner Toolkit: SQL for CRM People</title></head><body><h1>CRM Data Migration, Beginner Toolkit: SQL for CRM People</h1>
+<p><em>Beginner toolkit for my series CRM Data Migration: From Legacy to
+Dataverse. Read it before Part 2. No SQL knowledge needed: every query
+is explained line by line, on the same lending bank's data.</em></p>
+<blockquote>
+<p><strong>You can't migrate data you haven't counted. SQL is how you
+count it.</strong></p>
+</blockquote>
+<h3 id="the-story-just-tell-me-the-numbers">The story: "Just tell me the
+numbers"</h3>
+<p>The lending bank from Part 1 has given you a copy of its old CRM: a
+SQL Server database called <strong>LendingStaging</strong>. Tomorrow
+morning is the mapping meeting. The migration lead sends you one
+message:</p>
+<p><strong>"Before the meeting, tell me: how many customers, how many
+duplicates, how many loans have no customer, and who owns the
+loans."</strong></p>
+<p>You're a CRM developer. You know Dynamics 365 inside out: tables,
+views, Advanced Find. But this is SQL Server, and there's no Advanced
+Find.</p>
+<p>This part teaches you exactly enough SQL to answer that message, and
+every other question a migration will throw at you. Eleven queries, on a
+real database with <strong>610,000 customers and 1.15 million
+loans</strong>, dirty on purpose, the way old systems really are.</p>
+<p>By the end of this part you'll be able to:</p>
+<ul>
+<li>look at any table and count what's in it,</li>
+<li>filter rows, and handle empty values without falling into the NULL
+trap,</li>
+<li>group and count, and see the messy values that a normal count
+hides,</li>
+<li>join two or more tables, and find the rows that don't match,</li>
+<li>ask a question inside a question (subqueries),</li>
+<li>find duplicate customers, and pick the one to keep,</li>
+<li>work with dates, so "inactive for 7 years" becomes a query,</li>
+<li>build a long query step by step with a CTE, like the ones in Part
+1.</li>
+</ul>
+<h3 id="the-change-in-thinking">The change in thinking</h3>
+<p>In Dynamics 365 you <strong>click</strong> to see data: open a view,
+add a filter, export to Excel. That works for a few thousand rows.</p>
+<p>In a migration you <strong>ask</strong> the data questions, and SQL
+is the language you ask in. A query doesn't change anything. It just
+answers a question:</p>
+<ul><li><strong>Show me some customers</strong> — You write in SQL: <code>SELECT TOP 10 * FROM src.customer</code></li><li><strong>How many customers are there?</strong> — You write in SQL: <code>SELECT COUNT(*) FROM src.customer</code></li><li><strong>Which customers have no PAN?</strong> — You write in SQL: <code>... WHERE pan IS NULL</code></li><li><strong>How many loans are in each status?</strong> — You write in SQL: <code>... GROUP BY status</code></li><li><strong>Which loans have no customer?</strong> — You write in SQL: <code>... LEFT JOIN ... WHERE c.customer_id IS NULL</code></li></ul>
+<p>If you can say the question in one sentence, you can write the
+query.</p>
+<h3 id="words-you-need-first">Words you need first</h3>
+<ul><li><strong><strong>Database</strong></strong> — What it means: A container of tables. Ours is LendingStaging.; Dynamics 365 equivalent: An environment</li><li><strong><strong>Schema</strong></strong> — What it means: A folder inside the database. Ours is <code>src</code> (the raw
+copy).; Dynamics 365 equivalent: Close to a solution, for grouping</li><li><strong><strong>Table</strong></strong> — What it means: Rows and columns, like a spreadsheet; Dynamics 365 equivalent: A table</li><li><strong><strong>Row</strong></strong> — What it means: One record; Dynamics 365 equivalent: A record</li><li><strong><strong>Column</strong></strong> — What it means: One field; Dynamics 365 equivalent: A column</li><li><strong><strong>NULL</strong></strong> — What it means: "No value". Not zero, not an empty string: nothing.; Dynamics 365 equivalent: An empty field</li><li><strong><strong>Query</strong></strong> — What it means: A question you ask the database; Dynamics 365 equivalent: A view or Advanced Find</li></ul>
+<h3 id="set-up-your-lab-one-time-about-45-minutes">Set up your lab (one
+time, about 45 minutes)</h3>
+<p>Everything here is free.</p>
+<ol type="1">
+<li><strong>Install SQL Server Developer Edition</strong> (2022 or
+later). It's the full product, free for development and testing, with no
+database size limit. Choose the <strong>Basic</strong>
+installation.</li>
+<li><strong>Install SQL Server Management Studio (SSMS).</strong> This
+is the tool you'll type queries in.</li>
+<li><strong>Build the LoanHub Legacy database.</strong> My data
+generator creates the old CRM with fake but realistic data, including
+the mess: duplicates, missing PANs, users who left, loans with no
+customer.</li>
+</ol>
+<p>Download it from GitHub: <strong><a href="https://github.com/Krish8714/loanhub-legacy">github.com/Krish8714/loanhub-legacy</a></strong>
+(free, MIT licence). You need Python 3.10 or later.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a aria-hidden="true" href="#cb1-1" tabindex="-1"></a><span class="ex">pip</span> install numpy pandas pyarrow</span>
+<span id="cb1-2"><a aria-hidden="true" href="#cb1-2" tabindex="-1"></a><span class="ex">python</span> generator/generate.py <span class="at">--scale</span> 1.0 <span class="at">--out</span> C:<span class="dt">\l</span>oanhub <span class="at">--format</span> csv</span>
+<span id="cb1-3"><a aria-hidden="true" href="#cb1-3" tabindex="-1"></a><span class="ex">sqlcmd</span> <span class="at">-S</span> . <span class="at">-i</span> sql/01_create_lendingstaging.sql</span>
+<span id="cb1-4"><a aria-hidden="true" href="#cb1-4" tabindex="-1"></a><span class="ex">sqlcmd</span> <span class="at">-S</span> . <span class="at">-d</span> LendingStaging <span class="at">-v</span> DataPath=<span class="st">"C:\loanhub\csv"</span> <span class="at">-i</span> C:<span class="dt">\l</span>oanhub<span class="dt">\b</span>ulk_load.sql</span></code></pre></div>
+<p>The first line installs the Python libraries the generator uses. The
+second makes the data files (about a minute), the third creates the
+empty tables, and the fourth loads them. Want a quick first try? Use
+<code>--scale 0.01</code> for a 1% copy. Every name, PAN and phone
+number is generated: none of them belong to real people.</p>
+<ol start="4" type="1">
+<li><strong>Open SSMS</strong>, connect to your server (<code>.</code>
+or <code>localhost</code>), expand <strong>Databases &gt; LendingStaging
+&gt; Tables</strong>, and click <strong>New Query</strong>. Pick
+<strong>LendingStaging</strong> in the database dropdown at the top.
+That's it.</li>
+</ol>
+<p><strong>What you should have:</strong> 15 tables in the
+<code>src</code> schema. These are the row counts after the load:</p>
+<ul><li><strong>src.app_user</strong> — Rows: 1,240</li><li><strong>src.audit_log</strong> — Rows: 38,000,000</li><li><strong>src.branch</strong> — Rows: 40</li><li><strong>src.call_note</strong> — Rows: 1,900,000</li><li><strong>src.collateral</strong> — Rows: 527,973</li><li><strong>src.credit_check</strong> — Rows: 1,393,479</li><li><strong>src.customer</strong> — Rows: 609,999</li><li><strong>src.disbursement</strong> — Rows: 626,111</li><li><strong>src.document</strong> — Rows: 420,000</li><li><strong>src.loan_application</strong> — Rows: 1,149,848</li><li><strong>src.loan_party</strong> — Rows: 149,480</li><li><strong>src.loan_product</strong> — Rows: 12</li><li><strong>src.payment</strong> — Rows: 2,046,478</li><li><strong>src.repayment_schedule</strong> — Rows: 4,736,724</li><li><strong>src.underwriting_decision</strong> — Rows: 988,519</li></ul>
+<p>To run a query: type it, select it, and press <strong>F5</strong>.
+The results appear in the grid below.</p>
+<h3 id="query-1-look-before-you-count">Query 1: Look before you
+count</h3>
+<p><strong>The question:</strong> what does a customer row actually look
+like?</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb2-1"><a aria-hidden="true" href="#cb2-1" tabindex="-1"></a><span class="kw">SELECT</span> TOP <span class="dv">10</span> <span class="op">*</span></span>
+<span id="cb2-2"><a aria-hidden="true" href="#cb2-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer;</span></code></pre></div>
+<p><strong>Line by line:</strong></p>
+<ul>
+<li><code>SELECT</code> means "show me". Every query that reads data
+starts with it.</li>
+<li><code>TOP 10</code> means "only the first 10 rows". <strong>Always
+use it the first time you open a table.</strong> On a 38-million-row
+table, a query without it can run for minutes and fill your screen with
+nothing useful.</li>
+<li><code>*</code> means "all columns".</li>
+<li><code>FROM src.customer</code> says which table: the
+<code>customer</code> table in the <code>src</code> schema.</li>
+<li><code>;</code> ends the statement. SQL Server doesn't always need
+it, but it's a good habit.</li>
+</ul>
+<p><strong>What you'll see:</strong> 10 customers, and already some
+mess. Customer 1's mobile is <code>+91 7618613609</code>, customer 2's
+is <code>6618937113</code>, and customer 2's PAN,
+<code>CXVPY1697</code>, has only 9 characters. A valid PAN has 10.</p>
+<p><strong>The result</strong> (some columns left out so it fits on the
+page):</p>
+<ul><li><strong>1</strong> — legacy_ref: CUST-0000001; full_name: Teja Ali; pan: DECPO1526C; mobile: +91 7618613609; city: Visakhapatnam; kyc_status: Verified</li><li><strong>2</strong> — legacy_ref: CUST-0000002; full_name: Ishaan Menon; pan: CXVPY1697; mobile: 6618937113; city: Bengaluru; kyc_status: Verified</li><li><strong>3</strong> — legacy_ref: CUST-0000003; full_name: Shreya Thomas; pan: SXYPE4419P; mobile: 8147365397; city: Guntur; kyc_status: Pending</li><li><strong>4</strong> — legacy_ref: CUST-0000004; full_name: Varun Rao; pan: OGQPZ0565P; mobile: 6783282031; city: Tirupati; kyc_status: Verified</li><li><strong>5</strong> — legacy_ref: CUST-0000005; full_name: Sneha Gupta; pan: HPGPJ4280M; mobile: 7846057374; city: Chennai; kyc_status: Pending</li><li><strong>6</strong> — legacy_ref: CUST-0000006; full_name: Meera Menon; pan: ISFPA9993F; mobile: 9642990436; city: Mysuru; kyc_status: Verified</li><li><strong>7</strong> — legacy_ref: CUST-0000007; full_name: Suresh Mehta; pan: BIXPU1861P; mobile: +91 9049245989; city: Bengaluru; kyc_status: Verified</li><li><strong>8</strong> — legacy_ref: CUST-0000008; full_name: Deepa Bose; pan: UOMPF2187T; mobile: 6178176085; city: Visakhapatnam; kyc_status: Verified</li><li><strong>9</strong> — legacy_ref: CUST-0000009; full_name: Joseph Yadav; pan: ; mobile: 9068548291; city: Guntur; kyc_status: Expired</li><li><strong>10</strong> — legacy_ref: CUST-0000010; full_name: Priya Das; pan: HFAPB4749M; mobile: 7294988765; city: Kolkata; kyc_status: Expired</li></ul>
+<p><strong>Lesson:</strong> before you count anything, look at 10 rows.
+You'll spot problems that no count will show you.</p>
+<h3 id="query-2-count-the-rows">Query 2: Count the rows</h3>
+<p><strong>The question:</strong> how many customers are there?</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a aria-hidden="true" href="#cb3-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers</span>
+<span id="cb3-2"><a aria-hidden="true" href="#cb3-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer;</span></code></pre></div>
+<ul>
+<li><code>COUNT(*)</code> counts rows.</li>
+<li><code>AS customers</code> gives the result column a name. Without
+it, SQL Server shows "(No column name)".</li>
+</ul>
+<p><strong>Result:</strong> <strong>609,999</strong>.</p>
+<p>Now try this:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb4-1"><a aria-hidden="true" href="#cb4-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>)   <span class="kw">AS</span> <span class="kw">all_rows</span>,</span>
+<span id="cb4-2"><a aria-hidden="true" href="#cb4-2" tabindex="-1"></a>       <span class="fu">COUNT</span>(pan) <span class="kw">AS</span> rows_with_pan</span>
+<span id="cb4-3"><a aria-hidden="true" href="#cb4-3" tabindex="-1"></a><span class="kw">FROM</span> src.customer;</span></code></pre></div>
+<p><strong>Result:</strong> <code>all_rows</code> =
+<strong>609,999</strong>, <code>rows_with_pan</code> =
+<strong>593,520</strong>.</p>
+<p><strong>Why they're different:</strong> <code>COUNT(*)</code> counts
+rows. <code>COUNT(pan)</code> counts only the rows where
+<code>pan</code> is <strong>not NULL</strong>. The difference, 16,479,
+is customers with no PAN at all. One query, and you've found your first
+data-quality number for the meeting.</p>
+<h3 id="query-3-filter-rows-and-the-null-trap">Query 3: Filter rows, and
+the NULL trap</h3>
+<p><strong>The question:</strong> which customers have no PAN?</p>
+<p>Most people's first try:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb5-1"><a aria-hidden="true" href="#cb5-1" tabindex="-1"></a><span class="co">-- Wrong: returns 0 rows</span></span>
+<span id="cb5-2"><a aria-hidden="true" href="#cb5-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.customer <span class="kw">WHERE</span> pan <span class="op">=</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p><strong>Result: 0.</strong> But we just saw that 16,479 customers
+have no PAN.</p>
+<p><strong>Why:</strong> NULL means "unknown". Is an unknown value equal
+to another unknown value? SQL's answer is "unknown", not "yes", so
+<code>= NULL</code> never matches anything. For NULL you must use
+<code>IS NULL</code>:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb6-1"><a aria-hidden="true" href="#cb6-1" tabindex="-1"></a><span class="co">-- Right</span></span>
+<span id="cb6-2"><a aria-hidden="true" href="#cb6-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_without_pan</span>
+<span id="cb6-3"><a aria-hidden="true" href="#cb6-3" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
+<span id="cb6-4"><a aria-hidden="true" href="#cb6-4" tabindex="-1"></a><span class="kw">WHERE</span> pan <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p><strong>Result: 16,479.</strong></p>
+<ul>
+<li><code>WHERE</code> keeps only the rows where the condition is
+true.</li>
+<li><code>IS NULL</code> / <code>IS NOT NULL</code> are the only correct
+ways to test for NULL.</li>
+</ul>
+<p>A few more filters you'll use every day:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a aria-hidden="true" href="#cb7-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.app_user <span class="kw">WHERE</span> is_active <span class="op">=</span> <span class="dv">0</span>;                  <span class="co">-- users who left: 940</span></span>
+<span id="cb7-2"><a aria-hidden="true" href="#cb7-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.customer <span class="kw">WHERE</span> city <span class="op">=</span> <span class="st">'Hyderabad'</span>;             <span class="co">-- one city</span></span>
+<span id="cb7-3"><a aria-hidden="true" href="#cb7-3" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.customer <span class="kw">WHERE</span> mobile <span class="kw">LIKE</span> <span class="st">'+91%'</span>;             <span class="co">-- mobiles typed with +91</span></span>
+<span id="cb7-4"><a aria-hidden="true" href="#cb7-4" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.loan_application</span>
+<span id="cb7-5"><a aria-hidden="true" href="#cb7-5" tabindex="-1"></a><span class="kw">WHERE</span> requested_amount <span class="kw">BETWEEN</span> <span class="dv">100000</span> <span class="kw">AND</span> <span class="dv">500000</span>;                       <span class="co">-- 1 to 5 lakh, both ends included</span></span></code></pre></div>
+<ul>
+<li><code>=</code>, <code>&lt;&gt;</code> (not equal),
+<code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code>,
+<code>&lt;=</code> compare values.</li>
+<li><code>LIKE '+91%'</code> matches text patterns: <code>%</code> means
+"anything after this".</li>
+<li><code>BETWEEN a AND b</code> includes both ends.</li>
+<li>Combine conditions with <code>AND</code> and <code>OR</code>, using
+brackets when you mix them.</li>
+</ul>
+<h3 id="query-4-sort-and-see-the-newest-rows">Query 4: Sort, and see the
+newest rows</h3>
+<p><strong>The question:</strong> what are the most recent loan
+applications?</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb8-1"><a aria-hidden="true" href="#cb8-1" tabindex="-1"></a><span class="kw">SELECT</span> TOP <span class="dv">5</span> loan_number, status, requested_amount, submitted_on</span>
+<span id="cb8-2"><a aria-hidden="true" href="#cb8-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
+<span id="cb8-3"><a aria-hidden="true" href="#cb8-3" tabindex="-1"></a><span class="kw">WHERE</span> submitted_on <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
+<span id="cb8-4"><a aria-hidden="true" href="#cb8-4" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> submitted_on <span class="kw">DESC</span>;</span></code></pre></div>
+<ul>
+<li>List the columns you want instead of <code>*</code>. It's faster and
+easier to read.</li>
+<li><code>ORDER BY submitted_on DESC</code> sorts newest first.
+<code>ASC</code> (the default) is oldest first.</li>
+<li>The <code>WHERE</code> removes drafts that were never submitted.
+Otherwise their NULL dates would get in the way.</li>
+</ul>
+<p><strong>Result:</strong> the newest applications were submitted on
+<strong>14 November 2026</strong>, the day before the copy was taken.
+Good: it confirms the copy is recent.</p>
+<h3 id="query-5-group-and-count-and-the-mess-a-normal-count-hides">Query
+5: Group and count, and the mess a normal count hides</h3>
+<p><strong>The question:</strong> how many loans are there in each
+status?</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb9-1"><a aria-hidden="true" href="#cb9-1" tabindex="-1"></a><span class="kw">SELECT</span> status, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
+<span id="cb9-2"><a aria-hidden="true" href="#cb9-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
+<span id="cb9-3"><a aria-hidden="true" href="#cb9-3" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> status</span>
+<span id="cb9-4"><a aria-hidden="true" href="#cb9-4" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> loans <span class="kw">DESC</span>;</span></code></pre></div>
+<ul>
+<li><code>GROUP BY status</code> puts all rows with the same status
+together.</li>
+<li><code>COUNT(*)</code> then counts each group.</li>
+</ul>
+<p><strong>Result: 9 statuses.</strong> Closed 532,221, Rejected
+356,514, Cancelled 115,199, Disbursed 93,890, Draft 34,522, then
+Approved, Submitted, Under Review, and one odd one:
+<strong><code>Apprvd</code></strong> (32 loans). Someone typed it wrong,
+years ago.</p>
+<p><strong>The result:</strong></p>
+<ul><li><strong>Closed</strong> — loans: 532,221</li><li><strong>Rejected</strong> — loans: 356,514</li><li><strong>Cancelled</strong> — loans: 115,199</li><li><strong>Disbursed</strong> — loans: 93,890</li><li><strong>Draft</strong> — loans: 34,522</li><li><strong>Approved</strong> — loans: 5,862</li><li><strong>Submitted</strong> — loans: 5,840</li><li><strong>Under Review</strong> — loans: 5,768</li><li><strong>Apprvd</strong> — loans: 32</li></ul>
+<p>Nine looks almost clean. <strong>It isn't.</strong> Run the same
+query with one change:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb10-1"><a aria-hidden="true" href="#cb10-1" tabindex="-1"></a><span class="kw">SELECT</span> status COLLATE Latin1_General_CS_AS <span class="kw">AS</span> status_exact, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
+<span id="cb10-2"><a aria-hidden="true" href="#cb10-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
+<span id="cb10-3"><a aria-hidden="true" href="#cb10-3" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> status COLLATE Latin1_General_CS_AS</span>
+<span id="cb10-4"><a aria-hidden="true" href="#cb10-4" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> loans <span class="kw">DESC</span>;</span></code></pre></div>
+<p><strong>Result: 25 different values.</strong> <code>Closed</code>,
+<code>CLOSED</code>, <code>closed </code> (with a space at the end), and
+the same for every status.</p>
+<p><strong>The result</strong> (the backticks show exactly where each
+value starts and ends, so you can see the trailing spaces):</p>
+<ul><li><strong><code>Closed</code></strong> — loans: 516,379</li><li><strong><code>Rejected</code></strong> — loans: 345,792</li><li><strong><code>Cancelled</code></strong> — loans: 111,714</li><li><strong><code>Disbursed</code></strong> — loans: 91,006</li><li><strong><code>Draft</code></strong> — loans: 33,513</li><li><strong><code>CLOSED</code></strong> — loans: 10,541</li><li><strong><code>REJECTED</code></strong> — loans: 7,160</li><li><strong><code>Approved</code></strong> — loans: 5,685</li><li><strong><code>Submitted</code></strong> — loans: 5,648</li><li><strong><code>Under Review</code></strong> — loans: 5,576</li><li><strong><code>closed </code></strong> — loans: 5,301</li><li><strong><code>rejected </code></strong> — loans: 3,562</li><li><strong><code>CANCELLED</code></strong> — loans: 2,273</li><li><strong><code>DISBURSED</code></strong> — loans: 1,959</li><li><strong><code>cancelled </code></strong> — loans: 1,212</li><li><strong><code>disbursed </code></strong> — loans: 925</li><li><strong><code>DRAFT</code></strong> — loans: 692</li><li><strong><code>draft </code></strong> — loans: 317</li><li><strong><code>SUBMITTED</code></strong> — loans: 129</li><li><strong><code>APPROVED</code></strong> — loans: 124</li><li><strong><code>UNDER REVIEW</code></strong> — loans: 119</li><li><strong><code>under review </code></strong> — loans: 73</li><li><strong><code>submitted </code></strong> — loans: 63</li><li><strong><code>approved </code></strong> — loans: 53</li><li><strong><code>Apprvd</code></strong> — loans: 32</li></ul>
+<p><strong>What happened:</strong> SQL Server's usual default setting
+(its <strong>collation</strong>) is <strong>case-insensitive</strong>,
+and it <strong>ignores spaces at the end</strong> when it compares text.
+So the first query quietly merged <code>Closed</code>,
+<code>CLOSED</code> and <code>closed </code> into one group.
+<code>COLLATE Latin1_General_CS_AS</code> says "compare this
+case-sensitively", and the real mess appears.</p>
+<p><strong>Why it matters in a migration:</strong> your mapping from
+these text values to the Dataverse choice column is done by your load
+tool, and tools like the SSIS Lookup transform compare exactly.
+<code>CLOSED</code> and <code>closed </code> won't match
+<code>Closed</code>. Those rows fail, or worse, land with an empty
+status. Always profile with an exact comparison, then clean with
+<code>UPPER(LTRIM(RTRIM(status)))</code> before mapping.</p>
+<p><strong>Finding the hidden spaces:</strong> you can't find them with
+<code>status &lt;&gt; RTRIM(status)</code>, because SQL Server ignores
+trailing spaces in that comparison too. Compare the byte length
+instead:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb11-1"><a aria-hidden="true" href="#cb11-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> statuses_with_trailing_space</span>
+<span id="cb11-2"><a aria-hidden="true" href="#cb11-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application</span>
+<span id="cb11-3"><a aria-hidden="true" href="#cb11-3" tabindex="-1"></a><span class="kw">WHERE</span> DATALENGTH(status) <span class="op">&lt;&gt;</span> DATALENGTH(<span class="fu">RTRIM</span>(status));</span></code></pre></div>
+<h3 id="query-6-join-two-tables-and-find-the-rows-that-dont-match">Query
+6: Join two tables, and find the rows that don't match</h3>
+<p><strong>The question:</strong> show each loan with its customer's
+name. Then: which loans have no customer?</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb12-1"><a aria-hidden="true" href="#cb12-1" tabindex="-1"></a><span class="kw">SELECT</span> TOP <span class="dv">10</span> l.loan_number, l.status, c.full_name, c.city</span>
+<span id="cb12-2"><a aria-hidden="true" href="#cb12-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
+<span id="cb12-3"><a aria-hidden="true" href="#cb12-3" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.customer <span class="kw">AS</span> c</span>
+<span id="cb12-4"><a aria-hidden="true" href="#cb12-4" tabindex="-1"></a>    <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id;</span></code></pre></div>
+<ul>
+<li><code>AS l</code> and <code>AS c</code> are short nicknames
+(aliases), so you can write <code>l.loan_number</code> instead of
+<code>src.loan_application.loan_number</code>.</li>
+<li><code>INNER JOIN ... ON ...</code> connects the tables: for each
+loan, find the customer whose <code>customer_id</code> matches the
+loan's <code>customer_id</code>. This is exactly what a lookup is in
+Dataverse.</li>
+</ul>
+<p>Now count both ways:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb13-1"><a aria-hidden="true" href="#cb13-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.loan_application;                                <span class="co">-- 1,149,848 loans</span></span>
+<span id="cb13-2"><a aria-hidden="true" href="#cb13-2" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">FROM</span> src.loan_application l</span>
+<span id="cb13-3"><a aria-hidden="true" href="#cb13-3" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.customer c <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id;              <span class="co">-- 1,144,113</span></span></code></pre></div>
+<p><strong>5,735 loans disappeared.</strong> An <code>INNER JOIN</code>
+keeps only the rows that match on both sides. Loans whose customer
+doesn't exist simply vanish from the result,
+<strong>silently</strong>.</p>
+<p>To <strong>find</strong> them, use a <code>LEFT JOIN</code>: it keeps
+every loan, and fills the customer columns with NULL when there's no
+match.</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb14-1"><a aria-hidden="true" href="#cb14-1" tabindex="-1"></a><span class="kw">SELECT</span> l.loan_id, l.loan_number, l.customer_id</span>
+<span id="cb14-2"><a aria-hidden="true" href="#cb14-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
+<span id="cb14-3"><a aria-hidden="true" href="#cb14-3" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">JOIN</span> src.customer <span class="kw">AS</span> c</span>
+<span id="cb14-4"><a aria-hidden="true" href="#cb14-4" tabindex="-1"></a>    <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id</span>
+<span id="cb14-5"><a aria-hidden="true" href="#cb14-5" tabindex="-1"></a><span class="kw">WHERE</span> c.customer_id <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p><strong>Result: 5,735 orphan loans.</strong> In Dataverse a lookup
+can't point to a customer that doesn't exist, so every one of these
+would fail during the load. Now they're a list you can hand to the
+business: fix, or leave behind.</p>
+<p><strong>The first 8 of the 5,735 rows:</strong></p>
+<ul><li><strong>87</strong> — loan_number: LN-0000087; customer_id: 100778806</li><li><strong>413</strong> — loan_number: LN-0000413; customer_id: 100160838</li><li><strong>557</strong> — loan_number: LN-0000557; customer_id: 100857521</li><li><strong>766</strong> — loan_number: LN-0000766; customer_id: 100060266</li><li><strong>787</strong> — loan_number: LN-0000787; customer_id: 100962344</li><li><strong>955</strong> — loan_number: LN-0000955; customer_id: 100130521</li><li><strong>986</strong> — loan_number: LN-0000986; customer_id: 100847934</li><li><strong>1128</strong> — loan_number: LN-0001128; customer_id: 100274901</li></ul>
+<p><strong>The join types you'll use:</strong></p>
+<ul><li><strong><code>INNER JOIN</code></strong> — Keeps: Only rows that match on both sides; Use it for: Reading data you know is linked</li><li><strong><code>LEFT JOIN</code></strong> — Keeps: Every row from the first (left) table, matched or not; Use it for: Profiling: finding orphans and missing links</li><li><strong><code>RIGHT JOIN</code></strong> — Keeps: Every row from the second table; Use it for: Rarely: swap the tables and use LEFT JOIN instead, it's easier to
+read</li><li><strong><code>FULL OUTER JOIN</code></strong> — Keeps: Every row from both sides; Use it for: Comparing two copies: source vs target in reconciliation (Part
+10)</li></ul>
+<p><strong>Joining three tables:</strong> keep adding
+<code>JOIN ... ON ...</code>, one per table. Which products are most
+popular in Hyderabad?</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb15-1"><a aria-hidden="true" href="#cb15-1" tabindex="-1"></a><span class="kw">SELECT</span> p.product_name, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
+<span id="cb15-2"><a aria-hidden="true" href="#cb15-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
+<span id="cb15-3"><a aria-hidden="true" href="#cb15-3" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.customer     <span class="kw">AS</span> c <span class="kw">ON</span> c.customer_id <span class="op">=</span> l.customer_id</span>
+<span id="cb15-4"><a aria-hidden="true" href="#cb15-4" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> src.loan_product <span class="kw">AS</span> p <span class="kw">ON</span> p.product_id  <span class="op">=</span> l.product_id</span>
+<span id="cb15-5"><a aria-hidden="true" href="#cb15-5" tabindex="-1"></a><span class="kw">WHERE</span> c.city <span class="op">=</span> <span class="st">'Hyderabad'</span></span>
+<span id="cb15-6"><a aria-hidden="true" href="#cb15-6" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> p.product_name</span>
+<span id="cb15-7"><a aria-hidden="true" href="#cb15-7" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> loans <span class="kw">DESC</span>;</span></code></pre></div>
+<p><strong>Result:</strong> Personal Loan 12,842, Gold Loan 8,499, Home
+Loan 8,375 at the top. Each <code>JOIN</code> brings in one more table,
+and each <code>ON</code> says how it connects. Read it from the top:
+loans, with their customer, with their product.</p>
+<p><strong>The same pattern answers the owner question:</strong></p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb16-1"><a aria-hidden="true" href="#cb16-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="cf">CASE</span> <span class="cf">WHEN</span> u.user_id <span class="kw">IS</span> <span class="kw">NULL</span> <span class="cf">THEN</span> <span class="st">'Unknown user'</span></span>
+<span id="cb16-2"><a aria-hidden="true" href="#cb16-2" tabindex="-1"></a>            <span class="cf">WHEN</span> u.is_active <span class="op">=</span> <span class="dv">1</span>   <span class="cf">THEN</span> <span class="st">'Active'</span></span>
+<span id="cb16-3"><a aria-hidden="true" href="#cb16-3" tabindex="-1"></a>            <span class="cf">ELSE</span> <span class="st">'Left the bank'</span> <span class="cf">END</span> <span class="kw">AS</span> owner_state,</span>
+<span id="cb16-4"><a aria-hidden="true" href="#cb16-4" tabindex="-1"></a>       <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> loans</span>
+<span id="cb16-5"><a aria-hidden="true" href="#cb16-5" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
+<span id="cb16-6"><a aria-hidden="true" href="#cb16-6" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">JOIN</span> src.app_user <span class="kw">AS</span> u <span class="kw">ON</span> u.user_id <span class="op">=</span> l.owner_id</span>
+<span id="cb16-7"><a aria-hidden="true" href="#cb16-7" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> <span class="cf">CASE</span> <span class="cf">WHEN</span> u.user_id <span class="kw">IS</span> <span class="kw">NULL</span> <span class="cf">THEN</span> <span class="st">'Unknown user'</span></span>
+<span id="cb16-8"><a aria-hidden="true" href="#cb16-8" tabindex="-1"></a>              <span class="cf">WHEN</span> u.is_active <span class="op">=</span> <span class="dv">1</span>   <span class="cf">THEN</span> <span class="st">'Active'</span></span>
+<span id="cb16-9"><a aria-hidden="true" href="#cb16-9" tabindex="-1"></a>              <span class="cf">ELSE</span> <span class="st">'Left the bank'</span> <span class="cf">END</span>;</span></code></pre></div>
+<ul>
+<li><code>CASE WHEN ... THEN ... ELSE ... END</code> turns values into
+labels, like a calculated column.</li>
+</ul>
+<p><strong>Result:</strong> <strong>857,644</strong> loans are owned by
+people who <strong>left the bank</strong>, <strong>274,099</strong> by
+active users, and <strong>18,105</strong> by users that don't exist at
+all. In Dataverse every record needs an owner who is a real, enabled
+user or a team. That's a decision for the mapping meeting: who should
+own those 875,749 loans?</p>
+<h3 id="query-7-a-question-inside-a-question-subqueries">Query 7: A
+question inside a question (subqueries)</h3>
+<p>A <strong>subquery</strong> is a query in brackets, used inside
+another query. SQL runs the inner question first and uses its answer in
+the outer one.</p>
+<p><strong>The question:</strong> which customers have more than 3
+loans?</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb17-1"><a aria-hidden="true" href="#cb17-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_with_4_plus_loans</span>
+<span id="cb17-2"><a aria-hidden="true" href="#cb17-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
+<span id="cb17-3"><a aria-hidden="true" href="#cb17-3" tabindex="-1"></a><span class="kw">WHERE</span> customer_id <span class="kw">IN</span> (</span>
+<span id="cb17-4"><a aria-hidden="true" href="#cb17-4" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id</span>
+<span id="cb17-5"><a aria-hidden="true" href="#cb17-5" tabindex="-1"></a>    <span class="kw">FROM</span> src.loan_application</span>
+<span id="cb17-6"><a aria-hidden="true" href="#cb17-6" tabindex="-1"></a>    <span class="kw">GROUP</span> <span class="kw">BY</span> customer_id</span>
+<span id="cb17-7"><a aria-hidden="true" href="#cb17-7" tabindex="-1"></a>    <span class="kw">HAVING</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="op">&gt;</span> <span class="dv">3</span></span>
+<span id="cb17-8"><a aria-hidden="true" href="#cb17-8" tabindex="-1"></a>);</span></code></pre></div>
+<ul>
+<li>The inner query lists every <code>customer_id</code> that has more
+than 3 loans.</li>
+<li><code>WHERE customer_id IN ( ... )</code> keeps the customers whose
+ID is in that list.</li>
+</ul>
+<p><strong>Result: 73,615 customers.</strong> (The most loans any one
+customer has is 12.)</p>
+<p><strong>The question:</strong> which customers have
+<strong>no</strong> loans at all?</p>
+<div class="sourceCode" id="cb18"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb18-1"><a aria-hidden="true" href="#cb18-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_without_loans</span>
+<span id="cb18-2"><a aria-hidden="true" href="#cb18-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer <span class="kw">AS</span> c</span>
+<span id="cb18-3"><a aria-hidden="true" href="#cb18-3" tabindex="-1"></a><span class="kw">WHERE</span> <span class="kw">NOT</span> <span class="kw">EXISTS</span> (</span>
+<span id="cb18-4"><a aria-hidden="true" href="#cb18-4" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="dv">1</span></span>
+<span id="cb18-5"><a aria-hidden="true" href="#cb18-5" tabindex="-1"></a>    <span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
+<span id="cb18-6"><a aria-hidden="true" href="#cb18-6" tabindex="-1"></a>    <span class="kw">WHERE</span> l.customer_id <span class="op">=</span> c.customer_id</span>
+<span id="cb18-7"><a aria-hidden="true" href="#cb18-7" tabindex="-1"></a>);</span></code></pre></div>
+<ul>
+<li><code>EXISTS ( ... )</code> is true if the inner query finds
+<strong>at least one</strong> row. <code>NOT EXISTS</code> is true if it
+finds none.</li>
+<li><code>SELECT 1</code> because we don't care what the inner query
+returns, only whether it returns anything.</li>
+<li>The inner query uses <code>c.customer_id</code> from the outer
+query. That makes it a <strong>correlated subquery</strong>: it runs
+once for each customer.</li>
+</ul>
+<p><strong>Result: 93,364 customers have never had a loan.</strong> For
+the mapping meeting that's a real question: do they belong in the new
+system?</p>
+<p><strong>Why not <code>NOT IN</code>?</strong> You could write
+<code>WHERE customer_id NOT IN (SELECT customer_id FROM src.loan_application)</code>.
+It works here, but if the inner list ever contains a single NULL,
+<code>NOT IN</code> returns <strong>no rows at all</strong>, for the
+same NULL reason as Query 3. <code>NOT EXISTS</code> doesn't have that
+problem, so make it your habit.</p>
+<p><strong>One more kind: a subquery that returns one value.</strong>
+Which loans asked for more than the average for their product?</p>
+<div class="sourceCode" id="cb19"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb19-1"><a aria-hidden="true" href="#cb19-1" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> above_product_average</span>
+<span id="cb19-2"><a aria-hidden="true" href="#cb19-2" tabindex="-1"></a><span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> l</span>
+<span id="cb19-3"><a aria-hidden="true" href="#cb19-3" tabindex="-1"></a><span class="kw">WHERE</span> l.requested_amount <span class="op">&gt;</span> (</span>
+<span id="cb19-4"><a aria-hidden="true" href="#cb19-4" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="fu">AVG</span>(x.requested_amount)</span>
+<span id="cb19-5"><a aria-hidden="true" href="#cb19-5" tabindex="-1"></a>    <span class="kw">FROM</span> src.loan_application <span class="kw">AS</span> x</span>
+<span id="cb19-6"><a aria-hidden="true" href="#cb19-6" tabindex="-1"></a>    <span class="kw">WHERE</span> x.product_id <span class="op">=</span> l.product_id</span>
+<span id="cb19-7"><a aria-hidden="true" href="#cb19-7" tabindex="-1"></a>);</span></code></pre></div>
+<p><strong>Result: 478,649 loans.</strong> The inner query calculates
+the average for the outer loan's product, and the outer query compares
+against it.</p>
+<h3 id="query-8-find-duplicate-customers">Query 8: Find duplicate
+customers</h3>
+<p><strong>The question:</strong> how many customers share a PAN?</p>
+<div class="sourceCode" id="cb20"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb20-1"><a aria-hidden="true" href="#cb20-1" tabindex="-1"></a><span class="kw">SELECT</span> pan, <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers</span>
+<span id="cb20-2"><a aria-hidden="true" href="#cb20-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
+<span id="cb20-3"><a aria-hidden="true" href="#cb20-3" tabindex="-1"></a><span class="kw">WHERE</span> pan <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
+<span id="cb20-4"><a aria-hidden="true" href="#cb20-4" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> pan</span>
+<span id="cb20-5"><a aria-hidden="true" href="#cb20-5" tabindex="-1"></a><span class="kw">HAVING</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="op">&gt;</span> <span class="dv">1</span></span>
+<span id="cb20-6"><a aria-hidden="true" href="#cb20-6" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> customers <span class="kw">DESC</span>;</span></code></pre></div>
+<ul>
+<li><code>GROUP BY pan</code> makes one group per PAN.</li>
+<li><code>HAVING COUNT(*) &gt; 1</code> keeps only the groups with more
+than one row. <code>HAVING</code> is <code>WHERE</code> for groups:
+<code>WHERE</code> filters rows before grouping, <code>HAVING</code>
+filters groups after.</li>
+</ul>
+<p><strong>Result: 13,110 PANs</strong> are used by two customers each,
+so <strong>26,220 rows</strong> are involved.</p>
+<p>Look at one pair:</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb21-1"><a aria-hidden="true" href="#cb21-1" tabindex="-1"></a><span class="kw">SELECT</span> customer_id, full_name, pan, mobile, date_of_birth</span>
+<span id="cb21-2"><a aria-hidden="true" href="#cb21-2" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
+<span id="cb21-3"><a aria-hidden="true" href="#cb21-3" tabindex="-1"></a><span class="kw">WHERE</span> pan <span class="op">=</span> <span class="st">'AABPA0063M'</span>;</span></code></pre></div>
+<p>Customer 99937 is <code>Kiran Naidu</code>; customer 608899 is
+<code>Kiran Naidu </code> (with a space at the end). Same PAN, same
+mobile, same date of birth. It's the same person, entered twice.</p>
+<p><strong>Careful:</strong> PAN is the best match key, but 16,479
+customers have no PAN, and some PANs are invalid. Duplicates hide there
+too, so Part 3 of the series builds a fuller matching rule (name + date
+of birth + mobile). For the meeting, "at least 13,110 duplicates by PAN"
+is an honest number.</p>
+<h3 id="query-9-dates-and-inactive-for-7-years">Query 9: Dates, and
+"inactive for 7 years"</h3>
+<p><strong>The question:</strong> how many customers haven't been
+touched for 7 years?</p>
+<div class="sourceCode" id="cb22"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb22-1"><a aria-hidden="true" href="#cb22-1" tabindex="-1"></a><span class="kw">DECLARE</span> @AsOf <span class="dt">date</span> <span class="op">=</span> <span class="st">'2026-11-15'</span>;     <span class="co">-- the day the copy was taken</span></span>
+<span id="cb22-2"><a aria-hidden="true" href="#cb22-2" tabindex="-1"></a></span>
+<span id="cb22-3"><a aria-hidden="true" href="#cb22-3" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers_untouched_7y</span>
+<span id="cb22-4"><a aria-hidden="true" href="#cb22-4" tabindex="-1"></a><span class="kw">FROM</span> src.customer</span>
+<span id="cb22-5"><a aria-hidden="true" href="#cb22-5" tabindex="-1"></a><span class="kw">WHERE</span> modified_on <span class="op">&lt;</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">7</span>, @AsOf);</span></code></pre></div>
+<ul>
+<li><code>DECLARE @AsOf date = '...'</code> creates a variable: a named
+value you can reuse. Using the copy date instead of
+<code>GETDATE()</code> (today) means your numbers don't change every day
+you run them.</li>
+<li><code>DATEADD(YEAR, -7, @AsOf)</code> means "7 years before the copy
+date".</li>
+</ul>
+<p><strong>Result: 199,664 customers</strong>, about one third. But this
+only looks at the customer row itself. A customer whose record didn't
+change but who took a loan last year is not inactive. Query 10 checks
+loans and call notes too.</p>
+<h3 id="query-10-build-a-long-query-in-steps-cte">Query 10: Build a long
+query in steps (CTE)</h3>
+<p>The 7-year query above only looks at the customer row. But a customer
+is really "active" if anything happened: the customer record changed,
+<strong>or</strong> a loan changed, <strong>or</strong> someone wrote a
+call note. That needs several steps, and a <strong>CTE</strong> lets you
+write them one at a time.</p>
+<p>A CTE (common table expression) is a named, temporary result that you
+define with <code>WITH</code> and then use like a table, only inside
+that one query.</p>
+<div class="sourceCode" id="cb23"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb23-1"><a aria-hidden="true" href="#cb23-1" tabindex="-1"></a><span class="kw">DECLARE</span> @AsOf <span class="dt">date</span> <span class="op">=</span> <span class="st">'2026-11-15'</span>;</span>
+<span id="cb23-2"><a aria-hidden="true" href="#cb23-2" tabindex="-1"></a></span>
+<span id="cb23-3"><a aria-hidden="true" href="#cb23-3" tabindex="-1"></a><span class="kw">WITH</span> touches <span class="kw">AS</span> (                                   <span class="co">-- step 1: every activity date, from three tables</span></span>
+<span id="cb23-4"><a aria-hidden="true" href="#cb23-4" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, modified_on <span class="kw">AS</span> touched_on <span class="kw">FROM</span> src.customer</span>
+<span id="cb23-5"><a aria-hidden="true" href="#cb23-5" tabindex="-1"></a>    <span class="kw">UNION</span> <span class="kw">ALL</span></span>
+<span id="cb23-6"><a aria-hidden="true" href="#cb23-6" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, modified_on               <span class="kw">FROM</span> src.loan_application</span>
+<span id="cb23-7"><a aria-hidden="true" href="#cb23-7" tabindex="-1"></a>    <span class="kw">UNION</span> <span class="kw">ALL</span></span>
+<span id="cb23-8"><a aria-hidden="true" href="#cb23-8" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, created_on                <span class="kw">FROM</span> src.call_note</span>
+<span id="cb23-9"><a aria-hidden="true" href="#cb23-9" tabindex="-1"></a>),</span>
+<span id="cb23-10"><a aria-hidden="true" href="#cb23-10" tabindex="-1"></a>last_touch <span class="kw">AS</span> (                                     <span class="co">-- step 2: the latest date per customer</span></span>
+<span id="cb23-11"><a aria-hidden="true" href="#cb23-11" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, <span class="fu">MAX</span>(touched_on) <span class="kw">AS</span> last_activity</span>
+<span id="cb23-12"><a aria-hidden="true" href="#cb23-12" tabindex="-1"></a>    <span class="kw">FROM</span> touches</span>
+<span id="cb23-13"><a aria-hidden="true" href="#cb23-13" tabindex="-1"></a>    <span class="kw">GROUP</span> <span class="kw">BY</span> customer_id</span>
+<span id="cb23-14"><a aria-hidden="true" href="#cb23-14" tabindex="-1"></a>)</span>
+<span id="cb23-15"><a aria-hidden="true" href="#cb23-15" tabindex="-1"></a><span class="kw">SELECT</span> <span class="cf">CASE</span>                                          <span class="co">-- step 3: put each customer in a band</span></span>
+<span id="cb23-16"><a aria-hidden="true" href="#cb23-16" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">2</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'1. Last 2 years'</span></span>
+<span id="cb23-17"><a aria-hidden="true" href="#cb23-17" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">5</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'2. 2-5 years'</span></span>
+<span id="cb23-18"><a aria-hidden="true" href="#cb23-18" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">7</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'3. 5-7 years'</span></span>
+<span id="cb23-19"><a aria-hidden="true" href="#cb23-19" tabindex="-1"></a>         <span class="cf">ELSE</span> <span class="st">'4. Over 7 years'</span></span>
+<span id="cb23-20"><a aria-hidden="true" href="#cb23-20" tabindex="-1"></a>       <span class="cf">END</span> <span class="kw">AS</span> activity_band,</span>
+<span id="cb23-21"><a aria-hidden="true" href="#cb23-21" tabindex="-1"></a>       <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> customers</span>
+<span id="cb23-22"><a aria-hidden="true" href="#cb23-22" tabindex="-1"></a><span class="kw">FROM</span> src.customer <span class="kw">AS</span> c</span>
+<span id="cb23-23"><a aria-hidden="true" href="#cb23-23" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> last_touch <span class="kw">AS</span> lt <span class="kw">ON</span> lt.customer_id <span class="op">=</span> c.customer_id</span>
+<span id="cb23-24"><a aria-hidden="true" href="#cb23-24" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> <span class="cf">CASE</span></span>
+<span id="cb23-25"><a aria-hidden="true" href="#cb23-25" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">2</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'1. Last 2 years'</span></span>
+<span id="cb23-26"><a aria-hidden="true" href="#cb23-26" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">5</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'2. 2-5 years'</span></span>
+<span id="cb23-27"><a aria-hidden="true" href="#cb23-27" tabindex="-1"></a>         <span class="cf">WHEN</span> lt.last_activity <span class="op">&gt;=</span> DATEADD(<span class="dt">YEAR</span>, <span class="op">-</span><span class="dv">7</span>, @AsOf) <span class="cf">THEN</span> <span class="st">'3. 5-7 years'</span></span>
+<span id="cb23-28"><a aria-hidden="true" href="#cb23-28" tabindex="-1"></a>         <span class="cf">ELSE</span> <span class="st">'4. Over 7 years'</span></span>
+<span id="cb23-29"><a aria-hidden="true" href="#cb23-29" tabindex="-1"></a>       <span class="cf">END</span></span>
+<span id="cb23-30"><a aria-hidden="true" href="#cb23-30" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> activity_band;</span></code></pre></div>
+<p><strong>Line by line:</strong></p>
+<ul>
+<li><code>WITH touches AS ( ... )</code> defines step 1.
+<code>UNION ALL</code> stacks the results of three queries on top of
+each other: one long list of (customer, date). The three queries must
+return the same number of columns, in the same order.</li>
+<li><code>last_touch AS ( ... )</code>, after a comma, is step 2. It
+uses step 1 by name, like a table: the latest date per customer.</li>
+<li>The final <code>SELECT</code> uses step 2, and <code>CASE</code>
+turns each date into a band.</li>
+<li>The <code>CASE</code> is repeated in <code>GROUP BY</code> because
+SQL Server groups before it knows the column's name
+<code>activity_band</code>.</li>
+</ul>
+<p><strong>Result:</strong></p>
+<ul><li><strong>1. Last 2 years</strong> — Customers: 191,377</li><li><strong>2. 2-5 years</strong> — Customers: 130,075</li><li><strong>3. 5-7 years</strong> — Customers: 88,901</li><li><strong>4. Over 7 years</strong> — Customers: 199,646</li></ul>
+<p>About one third, untouched in over 7 years, exactly as Part 1 found.
+Part 1 writes the same logic with subqueries in one block; the CTE
+version reads top to bottom, which is why most people find it
+easier.</p>
+<p><strong>Tip:</strong> build a CTE one step at a time. Write step 1,
+end the query with <code>SELECT TOP 10 * FROM touches;</code>, run it,
+check it, then add step 2.</p>
+<h3 id="query-11-pick-the-record-to-keep-row_number">Query 11: Pick the
+record to keep (ROW_NUMBER)</h3>
+<p>Query 8 found 13,110 PANs used twice. In the migration, only
+<strong>one</strong> customer per PAN should go to Dataverse: usually
+the one updated most recently. <code>ROW_NUMBER()</code> numbers the
+rows inside each group, so you can pick it.</p>
+<div class="sourceCode" id="cb24"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb24-1"><a aria-hidden="true" href="#cb24-1" tabindex="-1"></a><span class="kw">WITH</span> ranked <span class="kw">AS</span> (</span>
+<span id="cb24-2"><a aria-hidden="true" href="#cb24-2" tabindex="-1"></a>    <span class="kw">SELECT</span> customer_id, full_name, pan, modified_on,</span>
+<span id="cb24-3"><a aria-hidden="true" href="#cb24-3" tabindex="-1"></a>           <span class="fu">ROW_NUMBER</span>() <span class="kw">OVER</span> (</span>
+<span id="cb24-4"><a aria-hidden="true" href="#cb24-4" tabindex="-1"></a>               <span class="kw">PARTITION</span> <span class="kw">BY</span> pan                         <span class="co">-- one group per PAN</span></span>
+<span id="cb24-5"><a aria-hidden="true" href="#cb24-5" tabindex="-1"></a>               <span class="kw">ORDER</span> <span class="kw">BY</span> modified_on <span class="kw">DESC</span>, customer_id   <span class="co">-- newest first; lowest ID breaks ties</span></span>
+<span id="cb24-6"><a aria-hidden="true" href="#cb24-6" tabindex="-1"></a>           ) <span class="kw">AS</span> rn</span>
+<span id="cb24-7"><a aria-hidden="true" href="#cb24-7" tabindex="-1"></a>    <span class="kw">FROM</span> src.customer</span>
+<span id="cb24-8"><a aria-hidden="true" href="#cb24-8" tabindex="-1"></a>    <span class="kw">WHERE</span> pan <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
+<span id="cb24-9"><a aria-hidden="true" href="#cb24-9" tabindex="-1"></a>)</span>
+<span id="cb24-10"><a aria-hidden="true" href="#cb24-10" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">SUM</span>(<span class="cf">CASE</span> <span class="cf">WHEN</span> rn <span class="op">=</span> <span class="dv">1</span> <span class="cf">THEN</span> <span class="dv">1</span> <span class="cf">ELSE</span> <span class="dv">0</span> <span class="cf">END</span>) <span class="kw">AS</span> <span class="kw">keep</span>,</span>
+<span id="cb24-11"><a aria-hidden="true" href="#cb24-11" tabindex="-1"></a>       <span class="fu">SUM</span>(<span class="cf">CASE</span> <span class="cf">WHEN</span> rn <span class="op">&gt;</span> <span class="dv">1</span> <span class="cf">THEN</span> <span class="dv">1</span> <span class="cf">ELSE</span> <span class="dv">0</span> <span class="cf">END</span>) <span class="kw">AS</span> duplicates_to_merge</span>
+<span id="cb24-12"><a aria-hidden="true" href="#cb24-12" tabindex="-1"></a><span class="kw">FROM</span> ranked;</span></code></pre></div>
+<ul>
+<li><code>ROW_NUMBER() OVER ( ... )</code> is a <strong>window
+function</strong>: it calculates something for each row while looking at
+its group, without collapsing the rows the way <code>GROUP BY</code>
+does.</li>
+<li><code>PARTITION BY pan</code> restarts the numbering for each
+PAN.</li>
+<li><code>ORDER BY modified_on DESC, customer_id</code> decides who gets
+number 1: the most recently modified, and the lowest ID if two rows tie.
+Always add a tie-breaker, or the "survivor" can change between
+runs.</li>
+</ul>
+<p><strong>Result:</strong> <strong>580,410</strong> rows to keep,
+<strong>13,110</strong> duplicates to merge. Rows with
+<code>rn = 1</code> are the survivors; in Part 3, the others are mapped
+to their survivor, so their loans and notes follow them.</p>
+<h3 id="break-it-on-purpose-six-traps-that-give-wrong-answers">Break it
+on purpose: six traps that give wrong answers</h3>
+<p>Each of these runs without an error. That's what makes them
+dangerous.</p>
+<ul><li><strong>1. NULL with <code>=</code></strong> — Wrong query: <code>WHERE pan = NULL</code>; What goes wrong: Always 0 rows; Right way: <code>WHERE pan IS NULL</code></li><li><strong>2. INNER JOIN to count</strong> — Wrong query: <code>COUNT(*)</code> over an INNER JOIN; What goes wrong: Orphans vanish: 5,735 loans "missing" from your total; Right way: Count the main table alone; use LEFT JOIN to find orphans</li><li><strong>3. Trusting GROUP BY on text</strong> — Wrong query: <code>GROUP BY status</code>; What goes wrong: 25 values look like 9; Right way: <code>GROUP BY status COLLATE Latin1_General_CS_AS</code></li><li><strong>4. COUNT(column) for row counts</strong> — Wrong query: <code>COUNT(pan)</code>; What goes wrong: Skips NULLs: 16,479 rows short; Right way: <code>COUNT(*)</code> for rows; <code>COUNT(column)</code> only when
+you mean "filled in"</li><li><strong>5. No TOP on a huge table</strong> — Wrong query: <code>SELECT * FROM src.audit_log</code>; What goes wrong: 38 million rows, minutes of waiting, SSMS runs out of memory; Right way: <code>SELECT TOP 10</code> first, then <code>COUNT(*)</code></li><li><strong>6. NOT IN with a NULL</strong> — Wrong query: <code>WHERE id NOT IN (SELECT ...)</code>; What goes wrong: One NULL in the list and the answer is 0 rows; Right way: <code>WHERE NOT EXISTS (SELECT 1 ... )</code></li></ul>
+<p><strong>And one rule above all:</strong> in a migration you only
+<strong>read</strong> <code>src</code>. Never run <code>UPDATE</code> or
+<code>DELETE</code> on the raw copy. Clean data into a separate schema
+(<code>stg</code>, in Part 3), so you can always go back to the
+original.</p>
+<h3 id="day-2-what-goes-wrong-after-the-queries">Day 2: what goes wrong
+after the queries</h3>
+<h4 id="1-sql-says-610000-dataverse-says-596000">1. "SQL says 610,000,
+Dataverse says 596,000"</h4>
+<p><strong>What you see:</strong> after the load, the counts don't
+match, and someone asks where 14,000 customers went.</p>
+<p><strong>Why it happens:</strong> usually nothing is lost. The
+duplicates were merged, the orphans were left behind on purpose, or a
+Dataverse view hides inactive records.</p>
+<p><strong>How to handle it:</strong> write the reconciliation as a
+query <strong>before</strong> the load: source count minus duplicates
+minus excluded rows = expected count. Then compare with Dataverse's
+count. A number you predicted is an answer; a number you discover
+afterwards is a problem. Part 10 is all about this.</p>
+<h4 id="2-the-query-has-been-running-for-20-minutes">2. "The query has
+been running for 20 minutes"</h4>
+<p><strong>What you see:</strong> a query on the 38-million-row audit
+table never finishes, or SSMS freezes.</p>
+<p><strong>Why it happens:</strong> <code>SELECT *</code> without
+<code>TOP</code>, or a join between two huge tables on columns with no
+index.</p>
+<p><strong>How to handle it:</strong> start with <code>TOP 10</code> and
+<code>COUNT(*)</code>. Filter as early as you can, with
+<code>WHERE</code> on dates. On the staging copy, it's fine to add an
+index on the columns you join on
+(<code>CREATE INDEX ix_loan_customer ON src.loan_application(customer_id)</code>).
+It doesn't change the data; it just helps SQL Server find rows
+faster.</p>
+<h4 id="3-dates-are-one-day-off-in-dataverse">3. "Dates are one day off
+in Dataverse"</h4>
+<p><strong>What you see:</strong> a loan submitted on 5 March in SQL
+shows as 4 March in a report, or for a user in another country.</p>
+<p><strong>Why it happens:</strong> Dataverse stores date-and-time
+columns in UTC. If the load tool treats <code>2026-03-05 00:00</code> as
+Indian time (UTC+05:30), it's stored as 18:30 UTC on <strong>4
+March</strong>. Users in India still see 5 March, which is why nobody
+notices at first. Reports, integrations and users elsewhere see the
+4th.</p>
+<p><strong>How to handle it:</strong> for pure dates (date of birth,
+submitted on), use a <strong>Date Only</strong> column in Dataverse, so
+no time zone applies. For real date-and-times, decide on purpose whether
+the source is local or UTC, and set that in the load tool. Check a few
+known records after every test load.</p>
+<h4 id="4-names-show-up-as-">4. "Names show up as ????"</h4>
+<p><strong>What you see:</strong> names with non-English characters turn
+into question marks after the load.</p>
+<p><strong>Why it happens:</strong> the column or file was
+<code>VARCHAR</code> (one byte per character) or the CSV was read with
+the wrong code page, so the characters were lost before they reached
+Dataverse.</p>
+<p><strong>How to handle it:</strong> use <code>NVARCHAR</code> for any
+text people type, and load CSV files as UTF-8
+(<code>CODEPAGE = '65001'</code>, as our load script does). Check with
+<code>SELECT TOP 10 ... WHERE full_name LIKE N'%[^a-zA-Z ]%'</code>.</p>
+<h3 id="using-ai-with-sql">Using AI with SQL</h3>
+<p>AI is very good at writing a first draft of a query. It's much worse
+at knowing your data.</p>
+<h4 id="where-it-helps">Where it helps</h4>
+<ul>
+<li><strong>Turning a question into SQL.</strong> Describe the tables
+and columns, then ask in plain words.</li>
+<li><strong>Explaining a query</strong> someone else wrote, line by
+line.</li>
+<li><strong>Spotting the trap</strong>: ask "what could make this count
+wrong?"</li>
+</ul>
+<h4 id="prompts-that-work-copy-and-adapt">Prompts that work (copy and
+adapt)</h4>
+<pre class="text"><code>I'm migrating a CRM to Dynamics 365. SQL Server table src.loan_application has
+columns loan_id, customer_id, owner_id, status, submitted_on, closed_on.
+Table src.customer has customer_id, full_name, pan. Write a T-SQL query that
+counts loans per status, including loans whose customer doesn't exist.
+Explain each line in simple words, and tell me which traps (NULLs, joins,
+collation) could make the numbers wrong.</code></pre>
+<pre class="text"><code>Here is a query and its result: &lt;paste&gt;. The total doesn't match the table's
+row count. List the likely reasons, and give me one query per reason to check it.</code></pre>
+<h4 id="where-ai-goes-wrong-here">Where AI goes wrong here</h4>
+<ul>
+<li>It uses <code>INNER JOIN</code> by default, so orphans vanish. Ask
+for <code>LEFT JOIN</code> when you're profiling.</li>
+<li>It doesn't know your collation. It will happily
+<code>GROUP BY status</code> and report clean data.</li>
+<li>It guesses column names. Paste the real column list (from SSMS:
+right-click the table &gt; Script Table as &gt; CREATE To).</li>
+<li>It sometimes writes MySQL or PostgreSQL syntax
+(<code>LIMIT 10</code> instead of <code>TOP 10</code>). Tell it "T-SQL
+for SQL Server".</li>
+<li><strong>Never paste real customer data</strong> into an AI tool.
+Paste column names and made-up sample rows.</li>
+</ul>
+<h3 id="checklist-before-you-share-any-number">Checklist: before you
+share any number</h3>
+<ul class="task-list">
+<li><label><input type="checkbox"/>I looked at <code>TOP 10</code> rows
+of every table first.</label></li>
+<li><label><input type="checkbox"/>Row counts use <code>COUNT(*)</code>
+on the main table, not on a join.</label></li>
+<li><label><input type="checkbox"/>Every NULL test uses
+<code>IS NULL</code> / <code>IS NOT NULL</code>.</label></li>
+<li><label><input type="checkbox"/>Text columns were profiled with an
+exact comparison (<code>COLLATE ..._CS_AS</code>) and checked for
+trailing spaces.</label></li>
+<li><label><input type="checkbox"/>Every lookup column was checked with
+a <code>LEFT JOIN</code> for orphans.</label></li>
+<li><label><input type="checkbox"/>Duplicates were counted on the best
+key (PAN), and I said how many rows have no key.</label></li>
+<li><label><input type="checkbox"/>"Not in the other table" checks use
+<code>NOT EXISTS</code>, not <code>NOT IN</code>.</label></li>
+<li><label><input type="checkbox"/>Survivor rules
+(<code>ROW_NUMBER</code>) have a tie-breaker.</label></li>
+<li><label><input type="checkbox"/>Dates use a fixed copy date, not
+<code>GETDATE()</code>.</label></li>
+<li><label><input type="checkbox"/>I only read <code>src</code>.
+Nothing was updated or deleted.</label></li>
+</ul>
+<h3 id="interview-questions-the-way-migration-interviews-actually-ask-them">Interview
+questions: the way migration interviews actually ask them</h3>
+<p>Nobody in a CRM migration interview asks "what is a JOIN?". They
+describe a problem from a real project and watch how you think. Each
+answer below is short enough to say out loud, followed by the follow-up
+the interviewer usually asks next.</p>
+<p><strong>1. "Source has 609,999 customers. After the load, Dataverse
+has 596,850. Walk me through finding the gap."</strong></p>
+<p>I don't guess; I count at every stage. First the source, then staging
+after cleaning, then what the load tool sent, then the target. The gap
+will sit between two of those counts. Here, 13,110 of the gap is
+expected: those are the duplicates we merged on purpose. For the rest, I
+LEFT JOIN staging to the load results on the legacy key and look at the
+rows with no match, then read the error log for those rows.</p>
+<p><em>Follow-up: "Your join says more rows are missing than the error
+log shows."</em> Then the join is lying, not the load. Usually the key
+doesn't match exactly: trailing spaces, different case, or a number
+stored as text on one side. I compare with <code>DATALENGTH</code> and
+an exact collation before I trust the result.</p>
+<p><strong>2. "Your GROUP BY shows 9 statuses, but the load fails with
+'invalid status'. Why?"</strong></p>
+<p>SQL Server's default collation ignores case and trailing spaces, so
+<code>Closed</code>, <code>CLOSED</code> and <code>closed </code> were
+counted as one group. The load tool compares exactly. I profile with
+<code>COLLATE Latin1_General_CS_AS</code>, which shows the real 25
+variants, then trim and standardise them in staging before mapping to
+the Dataverse choice values.</p>
+<p><em>Follow-up: "Why not just fix it in the mapping?"</em> Because the
+same dirty values will hit every other table that uses status. You clean
+once, in staging, and the mapping stays simple.</p>
+<p><strong>3. "The business says: don't migrate customers with no
+activity for 7 years. How do you build that list safely?"</strong></p>
+<p>A customer is inactive only if nothing points to them recently: no
+loans, no notes, no documents after the cut-off date. I use
+<code>NOT EXISTS</code> for each of those, with one fixed
+<code>@AsOf</code> date so the list doesn't change between runs. Then I
+check for open loans: an old customer with a running loan must still
+come across. Finally the business signs off a sample before anything is
+excluded.</p>
+<p><em>Follow-up: "Why NOT EXISTS and not NOT IN?"</em> If the subquery
+behind <code>NOT IN</code> returns even one NULL, <code>NOT IN</code>
+returns no rows at all, and the list comes back empty without any error.
+<code>NOT EXISTS</code> can't be broken by NULLs.</p>
+<p><strong>4. "Two customer records share the same PAN. Which one
+survives, and what happens to their loans?"</strong></p>
+<p>I pick the survivor with <code>ROW_NUMBER()</code>, partitioned by
+PAN and ordered by the agreed rule, for example the most recently
+updated record, with the customer ID as a tie-breaker so the result is
+the same every run. Row 1 survives. The others go into a mapping table,
+old ID to survivor ID, and every child record (loans, notes, documents)
+is re-pointed through that table before loading. Nothing is deleted from
+the source.</p>
+<p><em>Follow-up: "What if the two records have different mobile
+numbers?"</em> That's a business rule, not a SQL decision. I show them a
+sample of conflicts and they decide: keep the survivor's value, keep the
+newest, or keep both somewhere.</p>
+<p><strong>5. "It's the Friday before cutover. Your reconciliation query
+on the 38-million-row audit table never finishes. What do you
+do?"</strong></p>
+<p>First I stop running <code>SELECT *</code> on it. I check what I
+actually need: usually a count by month or by table, not every row. I
+filter on an indexed date column, look at the execution plan for a full
+table scan, and if needed, run it in batches or on a copy outside
+business hours. And I ask whether this data needs to be reconciled row
+by row at all, because Dataverse can't load it as real audit history
+anyway.</p>
+<p><em>Follow-up: "Would you use NOLOCK to make it faster?"</em> Only
+for a rough count on a copy, never for the numbers I sign off. NOLOCK
+can read rows twice or miss them.</p>
+<p><strong>6. "After go-live, loans submitted on 31 March show as 1
+April in Dataverse. Why?"</strong></p>
+<p>The legacy system stored local time without a time zone. Dataverse
+stores date-time columns in UTC and shows them in the user's time zone,
+so a value can shift by a day on either side of midnight. For values
+that are really dates, like a submission date, the Dataverse column
+should be Date Only, and I load the date itself, not a time. For true
+date-times, I convert from India time to UTC in staging.</p>
+<p><em>Follow-up: "How would you catch this before go-live?"</em>
+Compare a sample of dates near midnight between source and target in the
+mock migration. Off-by-one dates are invisible in totals.</p>
+<p><strong>7. "Customer names show as ???? in staging. What
+happened?"</strong></p>
+<p>Somewhere the text went through a <code>varchar</code> column or a
+non-Unicode file, and characters outside that code page were replaced
+with question marks. The fix is <code>nvarchar</code> in staging,
+Unicode files for extracts, and the <code>N'...'</code> prefix in
+queries. Once the data is stored as <code>????</code>, it can't be
+recovered: you re-extract from the source.</p>
+<p><strong>8. "How do you prove to the business that every loan arrived
+correctly?"</strong></p>
+<p>Counts alone aren't proof. I show three things: row counts by product
+and status in the source and the target; total loan amounts by product,
+which must match to the rupee; and a random sample of records compared
+field by field. Anything left out on purpose, such as duplicates or
+excluded customers, is listed with a reason, so the numbers add up
+exactly.</p>
+<p><strong>9. Quick-fire round (they often finish with
+these):</strong></p>
+<ul>
+<li><strong>COUNT(*) vs COUNT(column)?</strong> Rows vs non-empty
+values. The difference is your number of blanks.</li>
+<li><strong>WHERE vs HAVING?</strong> WHERE filters rows before
+grouping; HAVING filters the groups after.</li>
+<li><strong>INNER vs LEFT JOIN in a migration?</strong> LEFT, whenever
+you need to see what doesn't match. INNER hides the orphans.</li>
+<li><strong>CTE vs temp table?</strong> A CTE exists only inside one
+query and is good for readable steps. A temp table is stored for the
+session, so you can index it and reuse it across several queries.</li>
+</ul>
+<h3 id="simple-rule-to-remember">Simple rule to remember</h3>
+<p><strong>Look before you count, count before you join, prefer NOT
+EXISTS, and never trust a group of text until you've compared it
+exactly.</strong></p>
+<h3 id="next-in-the-series">Next in the series</h3>
+<p><strong>Part 2: Mapping legacy data to Dataverse.</strong> Fields,
+option sets, lookups, and what to do with 875,749 loans owned by people
+who left the bank.</p>
+<hr/><p><em>Originally published on my blog, with the full series: <a href="https://krish8714.github.io">krish8714.github.io</a></em></p></body></html>
