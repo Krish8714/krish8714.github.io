@@ -276,4 +276,4 @@ Next in the series: [Part 3, processing heavy Dataverse workloads with Durable F
 - [Part 3: Heavy Dataverse workloads with Durable Functions](/posts/azure-functions-dynamics-365/03-durable-functions/)
 - [Part 4: Webhooks vs Service Bus for Dataverse events](/posts/azure-functions-dynamics-365/04-webhooks-vs-service-bus/)
 - [Part 5: Retries, dead-letter queues and duplicates](/posts/azure-functions-dynamics-365/05-retries-dead-letter-queues/)
-- Part 6: Securing the integration (coming next)
+- [Part 6: Securing the integration](/posts/azure-functions-dynamics-365/06-securing-the-integration/)

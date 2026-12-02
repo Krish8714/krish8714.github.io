@@ -1,0 +1,413 @@
+<!doctype html><html><head><meta name="robots" content="noindex"><meta charset="utf-8"><title>Azure Functions with Dynamics 365, Part 6: Securing the Integration</title></head><body><h1>Azure Functions with Dynamics 365, Part 6: Securing the Integration</h1>
+<p><em>Part 6, the final part of “Azure Functions with Dynamics
+365”.</em></p>
+<blockquote>
+<p><strong>The safest secret is the one that doesn’t exist.</strong></p>
+</blockquote>
+<h2 id="the-audit-finding">The audit finding</h2>
+<p>LoanHub’s integration works. When a loan application is created,
+Dataverse sends an event to Azure Service Bus. An Azure Function picks
+it up, calls the credit bureau, and writes the credit score back to the
+loan in Dataverse. It retries what should be retried, and parks what
+can’t be fixed in a dead-letter queue.</p>
+<p>Then the bank’s security team ran an audit and asked one simple
+question: <strong>“Where are the secrets, and who can see
+them?”</strong></p>
+<p>The honest answer was uncomfortable. The Function App’s settings held
+four secrets in plain text:</p>
+<ol type="1">
+<li>A <strong>client secret</strong> for the app registration the
+Function uses to log in to Dataverse</li>
+<li>A <strong>Service Bus connection string</strong> with full Manage
+rights</li>
+<li>The <strong>credit bureau’s API key</strong></li>
+<li>A <strong>function key</strong>, copied into the Dataverse webhook
+registration</li>
+</ol>
+<p>Anyone with Contributor access to the Function App could read all
+four in the Azure portal. Two of them expired every year, and nobody
+knew exactly where each one was used. The client secret had already
+expired once, at 2 AM, and stopped every loan from getting a credit
+score.</p>
+<p>By the end of this part, two of those four secrets are gone
+completely, the bureau key is locked in Key Vault where only the
+Function can read it, and the one secret Dataverse still needs is cut
+down to the smallest rights possible.</p>
+<h2 id="the-target-design">The target design</h2>
+<p>Here’s what happens to each secret:</p>
+<ul>
+<li><strong>Client secret for logging in to Dataverse</strong>. What
+replaces it: The Function’s <strong>managed identity</strong>, added to
+Dataverse as an application user. Secret left?:
+<strong>None</strong>.</li>
+<li><strong>Service Bus connection string (Manage rights)</strong>. What
+replaces it: An <strong>identity-based connection</strong>: the
+Function’s identity gets only the Data Receiver role on one queue.
+Secret left?: <strong>None</strong> in the Function.</li>
+<li><strong>Credit bureau API key</strong>. What replaces it: Stored in
+<strong>Key Vault</strong>, read through a Key Vault reference by the
+Function’s identity only. Secret left?: Yes, but locked away and
+readable only by the Function.</li>
+<li><strong>Function key in the Dataverse webhook</strong>. What
+replaces it: Moved to a request header, one key per function, with a
+rotation plan. Or the path moves to Service Bus. Secret left?: Yes,
+scoped and rotated.</li>
+</ul>
+<p><strong>What a managed identity is, in plain words:</strong> Azure
+gives your Function App its own identity, like a user account that
+belongs to the app. There is no password. Azure creates and rotates its
+credentials in the background, and nobody, including you, ever sees
+them. You then grant that identity exactly the access it needs.</p>
+<p>One thing doesn’t change: <strong>Dataverse itself</strong> still
+needs a way to send events to Service Bus. For that, it uses a Shared
+Access Signature (SAS) key. You can’t remove it, but you can make it
+nearly useless to an attacker: Send-only, on one queue. Hands-on 4
+covers that.</p>
+<h2
+id="hands-on-1-the-function-logs-in-to-dataverse-with-no-secret">Hands-on
+1: The Function logs in to Dataverse with no secret</h2>
+<h3 id="step-1-turn-on-the-managed-identity">Step 1: Turn on the managed
+identity</h3>
+<p>In the Azure portal, open the Function App, go to
+<strong>Identity</strong>, set <strong>System assigned</strong> to
+<strong>On</strong>, and save. Azure creates the identity and shows its
+Object (principal) ID.</p>
+<h3 id="step-2-find-the-identitys-application-id">Step 2: Find the
+identity’s Application ID</h3>
+<p>Dataverse needs the <strong>Application (client) ID</strong>, not the
+Object ID. In Microsoft Entra ID, open <strong>Enterprise
+applications</strong>, change the filter to <strong>Managed
+Identities</strong>, and search for your Function App’s name. Copy its
+Application ID.</p>
+<h3 id="step-3-make-it-an-application-user-in-dataverse">Step 3: Make it
+an application user in Dataverse</h3>
+<p>In the Power Platform admin center, open your environment, then
+<strong>Settings &gt; Users + permissions &gt; Application users &gt;
+New app user</strong>. Add the app by the Application ID from Step 2,
+pick the business unit, and assign a security role.</p>
+<p><strong>Don’t give it System Administrator.</strong> Create a role
+for this one job, such as “LH Integration – Credit Score”, with
+only:</p>
+<ul>
+<li><strong>Read</strong> on Loan Application, to fetch the applicant
+details</li>
+<li><strong>Write</strong> on Loan Application, to save the credit
+score</li>
+</ul>
+<p>Nothing else. If the Function is ever compromised, the attacker can
+touch one table, not the whole bank.</p>
+<h3 id="step-4-change-the-connection-code">Step 4: Change the connection
+code</h3>
+<p>Add the <strong>Azure.Identity</strong> and
+<strong>Microsoft.PowerPlatform.Dataverse.Client</strong> NuGet
+packages, then create the <code>ServiceClient</code> with a token
+provider instead of a client secret:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode csharp"><code class="sourceCode cs"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> Azure<span class="op">.</span><span class="fu">Core</span><span class="op">;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> Azure<span class="op">.</span><span class="fu">Identity</span><span class="op">;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> Microsoft<span class="op">.</span><span class="fu">PowerPlatform</span><span class="op">.</span><span class="fu">Dataverse</span><span class="op">.</span><span class="fu">Client</span><span class="op">;</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="dt">var</span> credential <span class="op">=</span> <span class="kw">new</span> <span class="fu">DefaultAzureCredential</span><span class="op">();</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="dt">var</span> dataverseUrl <span class="op">=</span> <span class="kw">new</span> <span class="fu">Uri</span><span class="op">(</span>Environment<span class="op">.</span><span class="fu">GetEnvironmentVariable</span><span class="op">(</span><span class="st">&quot;DataverseUrl&quot;</span><span class="op">)!);</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="dt">var</span> service <span class="op">=</span> <span class="kw">new</span> <span class="fu">ServiceClient</span><span class="op">(</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    dataverseUrl<span class="op">,</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="fu">async</span> <span class="op">(</span><span class="dt">string</span> instanceUri<span class="op">)</span> <span class="op">=&gt;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">{</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>        <span class="dt">var</span> scope <span class="op">=</span> $<span class="st">&quot;{new Uri(instanceUri).GetLeftPart(UriPartial.Authority)}/.default&quot;</span><span class="op">;</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>        <span class="dt">var</span> token <span class="op">=</span> await credential<span class="op">.</span><span class="fu">GetTokenAsync</span><span class="op">(</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>            <span class="kw">new</span> <span class="fu">TokenRequestContext</span><span class="op">(</span><span class="kw">new</span><span class="op">[]</span> <span class="op">{</span> scope <span class="op">}),</span> <span class="kw">default</span><span class="op">);</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        <span class="kw">return</span> token<span class="op">.</span><span class="fu">Token</span><span class="op">;</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    useUniqueInstance<span class="op">:</span> <span class="kw">true</span><span class="op">);</span></span></code></pre></div>
+<p>Register it once as a singleton in <code>Program.cs</code>, so the
+Function doesn’t create a new connection for every message.</p>
+<p><strong>How it works:</strong> <code>DefaultAzureCredential</code>
+tries several ways to get a token. In Azure it uses the Function’s
+managed identity. On your laptop it uses your own Azure login from
+Visual Studio or the Azure CLI, so your own account needs access to the
+dev environment.</p>
+<h3 id="step-5-remove-the-old-secret">Step 5: Remove the old secret</h3>
+<p>Delete the <code>ClientId</code> and <code>ClientSecret</code> app
+settings, then delete the client secret from the old app registration.
+Once nothing else uses that app registration, remove its Dataverse
+application user too. A secret you forget to delete is still a
+secret.</p>
+<h2 id="hands-on-2-service-bus-without-a-connection-string">Hands-on 2:
+Service Bus without a connection string</h2>
+<p>The Function’s trigger currently reads a setting called
+<code>ServiceBusConnection</code>, which holds a connection string with
+<strong>Manage</strong> rights. With it, anyone could read, delete or
+redirect every message. The Function only ever needs to
+<strong>receive</strong> from one queue.</p>
+<h3 id="step-1-give-the-identity-one-role-on-one-queue">Step 1: Give the
+identity one role, on one queue</h3>
+<p>Open the Service Bus namespace, then the <code>loan-events</code>
+queue (not the whole namespace), and go to <strong>Access control (IAM)
+&gt; Add role assignment</strong>. Choose <strong>Azure Service Bus Data
+Receiver</strong> and assign it to the Function App’s managed
+identity.</p>
+<p>If the Function also sends messages, for example to replay dead
+letters, add <strong>Azure Service Bus Data Sender</strong> on that
+queue too. Role changes can take a few minutes to apply.</p>
+<h3 id="step-2-swap-the-setting">Step 2: Swap the setting</h3>
+<p>The trigger code doesn’t change:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode csharp"><code class="sourceCode cs"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="op">[</span><span class="fu">Function</span><span class="op">(</span><span class="st">&quot;ProcessLoanEvent&quot;</span><span class="op">)]</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span> async Task <span class="fu">Run</span><span class="op">(</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">[</span><span class="fu">ServiceBusTrigger</span><span class="op">(</span><span class="st">&quot;loan-events&quot;</span><span class="op">,</span> Connection <span class="op">=</span> <span class="st">&quot;ServiceBusConnection&quot;</span><span class="op">)]</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    ServiceBusReceivedMessage message<span class="op">,</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    ServiceBusMessageActions actions<span class="op">)</span></span></code></pre></div>
+<p>Only the app settings change. Delete
+<code>ServiceBusConnection</code> and add one setting with a double
+underscore in its name:</p>
+<ul>
+<li><strong><code>ServiceBusConnection__fullyQualifiedNamespace</code></strong>:
+<code>loanhub-sb.servicebus.windows.net</code></li>
+</ul>
+<p>The Functions runtime sees the <code>__fullyQualifiedNamespace</code>
+suffix, finds no connection string, and logs in with the managed
+identity instead. This needs version 5 or later of the Service Bus
+extension.</p>
+<p>For local testing, put the same setting in
+<code>local.settings.json</code>, and give your own account the Data
+Receiver role on the dev queue.</p>
+<h3 id="step-3-retire-the-old-key">Step 3: Retire the old key</h3>
+<p>In the namespace’s <strong>Shared access policies</strong>,
+regenerate the key behind the old connection string. Anything still
+using it, like an old test tool or a copy in someone’s notes, stops
+working right away. That’s the point.</p>
+<p><strong>Careful:</strong> if your Dataverse service endpoint uses the
+same policy (often <code>RootManageSharedAccessKey</code>), regenerating
+it also stops Dataverse sending events. Do Hands-on 4 first, so
+Dataverse has its own Send-only policy, then regenerate the old key.</p>
+<h2 id="hands-on-3-key-vault-for-the-secret-that-has-to-stay">Hands-on
+3: Key Vault for the secret that has to stay</h2>
+<p>The credit bureau gives LoanHub an API key. You can’t replace it with
+a managed identity, because the bureau isn’t in your Azure tenant. So it
+moves to Key Vault, and the Function reads it there.</p>
+<h3 id="step-1-put-the-key-in-key-vault">Step 1: Put the key in Key
+Vault</h3>
+<p>Create a Key Vault (or use the team’s existing one) with
+<strong>Azure role-based access control</strong> as its permission
+model. Add a secret called <code>CreditBureauApiKey</code>.</p>
+<h3 id="step-2-let-only-the-function-read-it">Step 2: Let only the
+Function read it</h3>
+<p>On the Key Vault, go to <strong>Access control (IAM)</strong> and
+give the Function App’s managed identity the <strong>Key Vault Secrets
+User</strong> role. That role can read secrets, nothing more. Developers
+don’t need it in production.</p>
+<h3 id="step-3-point-the-app-setting-at-the-vault">Step 3: Point the app
+setting at the vault</h3>
+<p>Change the value of the <code>CreditBureauApiKey</code> app setting
+from the real key to a Key Vault reference:</p>
+<pre class="text"><code>@Microsoft.KeyVault(SecretUri=https://loanhub-kv.vault.azure.net/secrets/CreditBureauApiKey/)</code></pre>
+<p>Your code doesn’t change at all. It still reads
+<code>Environment.GetEnvironmentVariable("CreditBureauApiKey")</code>,
+and the platform fills in the real value from the vault.</p>
+<h3 id="step-4-check-it-resolved">Step 4: Check it resolved</h3>
+<p>Open the Function App’s <strong>Environment variables</strong> page.
+The setting should show a green tick with <strong>Key vault
+Reference</strong>. A red cross means the Function can’t read it; the
+Day-2 section lists the usual causes.</p>
+<p>Leaving the version out of the URL, as above, means the Function
+picks up the newest version after you rotate the key. The platform
+refreshes references periodically, and a restart picks up the new value
+straight away.</p>
+<h2 id="hands-on-4-lock-the-doors-into-azure">Hands-on 4: Lock the doors
+into Azure</h2>
+<p>The Function no longer holds secrets. Now make sure the ways
+<strong>into</strong> Azure are as narrow as possible.</p>
+<h3 id="door-1-dataverse-to-service-bus-a-send-only-key">Door 1:
+Dataverse to Service Bus (a Send-only key)</h3>
+<p>Dataverse sends events to Service Bus with a SAS key. Give it the
+weakest key that still works:</p>
+<ol type="1">
+<li>On the <code>loan-events</code> <strong>queue</strong> (not the
+namespace), add a shared access policy called
+<code>dataverse-send</code>, with <strong>Send</strong> ticked and
+nothing else.</li>
+<li>In the Plugin Registration Tool, edit the Service Bus endpoint to
+use this policy’s name and key.</li>
+<li>Test by creating a loan application, and check the message
+arrives.</li>
+</ol>
+<p>If this key ever leaks, the attacker can only drop messages into one
+queue. They can’t read loan data or delete anything.</p>
+<p><strong>Rotating it without downtime:</strong> each policy has a
+primary and a secondary key. Switch the endpoint to the secondary key,
+regenerate the primary, then switch back next time. Put the rotation
+date in your team calendar; don’t wait for an audit to remind you.</p>
+<h3 id="door-2-the-webhook-if-you-still-use-one">Door 2: The webhook (if
+you still use one)</h3>
+<p>Some teams keep a webhook for on-demand calls, like a “Refresh credit
+score” button. Dataverse webhooks authenticate with a key, so:</p>
+<ul>
+<li><strong>Send the key in a header,</strong> not in the URL. Register
+the webhook with the HttpHeader option and the
+<code>x-functions-key</code> header. URLs end up in logs; headers
+usually don’t.</li>
+<li><strong>Use a named function key</strong> called something like
+<code>dataverse</code>, only on that one function. Never use the host or
+master key.</li>
+<li><strong>Rotate with two keys:</strong> add a new named key, update
+the webhook registration, test, then delete the old key.</li>
+</ul>
+<p>If you can move the call to Service Bus instead, this door closes
+completely.</p>
+<h3 id="door-3-the-network">Door 3: The network</h3>
+<ul>
+<li><strong>A Function triggered only by Service Bus doesn’t need any
+inbound traffic.</strong> It pulls messages from the queue. You can
+block public HTTP access to it with <strong>Access
+restrictions</strong>, and the trigger keeps working.</li>
+<li><strong>A Function that receives webhooks must accept calls from
+Dataverse.</strong> Azure publishes service tags for Microsoft services,
+which you can use in access restrictions. Check Microsoft’s current
+documentation for the right tag before relying on it, because these
+change.</li>
+</ul>
+<h3 id="door-4-your-own-logs">Door 4: Your own logs</h3>
+<p>Security also means not leaking data by accident. Never log tokens,
+keys, or personal data like PAN numbers or income. Log the loan ID and
+the outcome, which is enough to investigate any failure.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Giving the identity System Administrator</strong> “just to
+get it working”. Build the small role from the start; widening it later
+is easy, narrowing it later never happens.</li>
+<li><strong>Assigning Azure roles too broadly,</strong> on the
+subscription or the whole namespace. Assign them on the one queue and
+the one vault.</li>
+<li><strong>Using the Object ID in Dataverse.</strong> The application
+user needs the Application (client) ID.</li>
+<li><strong>Deleting the old secret first.</strong> Switch to the
+identity, test, and only then delete. Otherwise you get the 2 AM outage
+this part is meant to prevent.</li>
+</ul>
+<h2 id="day-2-problems">Day-2 problems</h2>
+<ul>
+<li><strong>Key Vault reference shows a red cross</strong>. Usual cause:
+The identity lacks Key Vault Secrets User, the vault uses the old
+access-policy model, the vault firewall blocks the Function, or the
+secret URI has a typo. How to handle it: Check each in that order. The
+error detail on the Environment variables page usually names the
+cause.</li>
+<li><strong>Dataverse returns 401, or “user is not a member of the
+organization”</strong>. Usual cause: No application user for this
+identity in <strong>this</strong> environment, or it has no security
+role. How to handle it: Add the application user in each environment
+(dev, test, prod) and assign the role.</li>
+<li><strong>Service Bus trigger stops after the switch</strong>. Usual
+cause: Role not applied yet, assigned on the wrong queue, a single
+underscore in the setting name, or an older extension version. How to
+handle it: Wait a few minutes, then check the role scope, the setting
+name and the extension version.</li>
+<li><strong>Works in production, fails in a deployment slot</strong>.
+Usual cause: Each slot has its <strong>own</strong> system-assigned
+identity. How to handle it: Give the slot’s identity the same roles and
+its own Dataverse application user, or use one user-assigned identity
+for both.</li>
+<li><strong>Everything broke after the Function App was
+recreated</strong>. Usual cause: A new app means a new system-assigned
+identity, so every role and the app user point at the old one. How to
+handle it: For apps that get rebuilt, use a user-assigned identity,
+which survives the app being deleted.</li>
+<li><strong>Dataverse stopped sending events after a key
+rotation</strong>. Usual cause: The service endpoint still has the old
+SAS key. How to handle it: Update the endpoint with the new key, and
+rotate primary and secondary keys in turn.</li>
+<li><strong>Works on your laptop, fails in Azure (or the other way
+round)</strong>. Usual cause: Locally,
+<code>DefaultAzureCredential</code> uses <strong>your</strong> login; in
+Azure it uses the Function’s identity. One of them is missing access.
+How to handle it: Give both the access they need, and check which
+identity the error names.</li>
+</ul>
+<h2 id="using-ai-with-this-part">Using AI with this part</h2>
+<p><strong>Where AI helps:</strong></p>
+<ul>
+<li>Writing the <code>ServiceClient</code> token code and the
+<code>Program.cs</code> registration</li>
+<li>Listing which Azure role each resource needs, which you then check
+against Microsoft Learn</li>
+<li>Writing a rotation runbook: which key, where it’s used, the steps,
+and who to tell</li>
+<li>Reviewing your app settings export for anything that still looks
+like a secret</li>
+</ul>
+<p><strong>Where it gets it wrong:</strong></p>
+<ul>
+<li>It suggests <strong>Owner or Contributor</strong> roles because they
+“always work”. They work because they allow everything. Ask for the
+smallest role by name.</li>
+<li>It often writes code with a <strong>client secret</strong> out of
+habit, because older examples used one. Check that no secret appears
+anywhere in the result.</li>
+<li>It mixes up <strong>access policies and RBAC</strong> for Key Vault,
+and suggests settings from the model you aren’t using.</li>
+<li>It forgets that <strong>Dataverse permissions are separate from
+Azure permissions.</strong> An Azure role never gives access to
+Dataverse data; the application user and security role do.</li>
+</ul>
+<p><strong>Simple rule:</strong> let AI draft the code and the
+checklist, but you choose every permission yourself.</p>
+<h2 id="interview-questions">Interview questions</h2>
+<p><strong>1. How does an Azure Function connect to Dataverse without a
+client secret?</strong></p>
+<p>With a managed identity. Turn it on for the Function App, add its
+Application ID to Dataverse as an application user with a small security
+role, and create the <code>ServiceClient</code> with a token provider
+that uses <code>DefaultAzureCredential</code>.</p>
+<p><strong>2. What’s the difference between a system-assigned and a
+user-assigned managed identity?</strong></p>
+<p>A system-assigned identity belongs to one app and is deleted with it,
+and each deployment slot gets its own. A user-assigned identity is a
+separate resource you can attach to several apps, and it survives if the
+app is recreated.</p>
+<p><strong>3. Why can’t Dataverse use a managed identity to send events
+to Service Bus in this design?</strong></p>
+<p>The service endpoint authenticates with a SAS key. You can’t remove
+it, so you limit it: a Send-only policy on one queue, rotated with the
+primary and secondary keys.</p>
+<p><strong>4. An API key from a third party can’t be replaced with an
+identity. Where does it go?</strong></p>
+<p>Into Key Vault. The Function’s identity gets only the Key Vault
+Secrets User role, and the app setting holds a Key Vault reference
+instead of the key. The code doesn’t change.</p>
+<p><strong>5. Does giving the Function’s identity an Azure role give it
+access to Dataverse data?</strong></p>
+<p>No. Azure roles control Azure resources. Access to Dataverse data
+comes only from the Dataverse application user and its security role.
+They’re two separate permission systems.</p>
+<h2 id="checklist">Checklist</h2>
+<ul>
+<li>Managed identity turned on for the Function App</li>
+<li>Dataverse application user created with the identity’s Application
+ID, in every environment</li>
+<li>Custom security role with only the tables the Function needs</li>
+<li><code>ServiceClient</code> uses <code>DefaultAzureCredential</code>;
+no client secret in code or settings</li>
+<li>Service Bus: Data Receiver role on one queue;
+<code>__fullyQualifiedNamespace</code> setting</li>
+<li>Dataverse endpoint uses a Send-only policy on that queue</li>
+<li>Third-party keys in Key Vault, read via Key Vault references</li>
+<li>Old secrets and keys deleted or regenerated, after testing</li>
+<li>Webhook keys in headers, named per function, with a rotation
+date</li>
+<li>No tokens, keys or personal data in the logs</li>
+</ul>
+<h2 id="wrapping-up-the-series">Wrapping up the series</h2>
+<p>That’s the end of “Azure Functions with Dynamics 365”. Over six
+parts, LoanHub went from a first Function to an integration that handles
+high volume, long-running work, failures and retries, and now security,
+without a single secret in the Function App.</p>
+<p>The idea behind all of it stays the same: <strong>Dataverse
+publishes, Azure delivers.</strong> Keep the save fast, move the heavy
+work to Azure, and make every piece safe to fail and safe to
+inspect.</p>
+<hr />
+<p><em>Need 1:1 help with Dynamics 365, Power Platform or interview
+prep? <a
+href="https://topmate.io/karthik.ithakota">topmate.io/karthik.ithakota</a></em></p>
+</body></html>
