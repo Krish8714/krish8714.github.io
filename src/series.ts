@@ -88,6 +88,15 @@ export const SERIES: Series[] = [
       'Level 5 · Extreme: Full mock interview',
     ],
   },
+  {
+    slug: 'ai-agents-dataverse',
+    short: 'AI Agents',
+    title: 'AI Agents on Dataverse, Built for Production',
+    tagline: 'An agent is just another user of your data.',
+    description: 'One lending bank, one agent, built step by step: what the agent may read and change, identity and security, grounding on Dataverse data, acting through Custom APIs and plugins, human approval, testing, monitoring, cost and Day-2 operations.',
+    plannedParts: 8,
+    firstPart: 0,
+  },
 ];
 
 export const site = {
