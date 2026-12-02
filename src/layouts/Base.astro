@@ -27,6 +27,9 @@ const is = (p: string) => path.startsWith(url(p)) ? 'page' : undefined;
   <meta property="og:site_name" content={site.name} />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="author" content={site.name} />
+  {site.goatcounter && (
+    <script is:inline async data-goatcounter={`https://${site.goatcounter}.goatcounter.com/count`} src="//gc.zgo.at/count.js"></script>
+  )}
   <slot name="head" />
 </head>
 <body>
