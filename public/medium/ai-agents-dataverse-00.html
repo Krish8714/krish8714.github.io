@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>AI Agents on Dataverse, Part 0: Your Agent Passed the Demo. Then It Met Production.</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://krish8714.github.io/posts/ai-agents-dataverse/00-your-agent-passed-the-demo/">
+</head><body><article>
+<h1>AI Agents on Dataverse, Part 0: Your Agent Passed the Demo. Then It Met Production.</h1>
+<p><em>Part 0 of my new series, AI Agents on Dataverse, Built for
+Production. Same lending bank as my Real-World and Plugins series, one
+agent, built step by step.</em></p>
+<blockquote>
+<p><strong>An agent is just another user of your data. Secure it,
+validate it and log it like one.</strong></p>
+</blockquote>
+<h2 id="your-agent-passed-the-demo.-then-it-met-production.">Your agent
+passed the demo. Then it met production.</h2>
+<p>The demo went perfectly. The lending bank’s new loan assistant, built
+in Copilot Studio on top of Dataverse, answered every question the
+leadership team asked. “What’s the status of loan LN-10421?” “Which
+applications are waiting for documents?” “Update the follow-up date to
+Friday.” Clean answers, in seconds.</p>
+<p>The agent went live for 300 loan officers on a Monday. By Friday, the
+team had four bug reports:</p>
+<ol type="1">
+<li>A branch officer in Hyderabad asked for “my pending loans” and got
+loans from the Pune region too.</li>
+<li>An officer asked the agent to move a loan to Approved. The agent
+said “Done.” The loan was still in Underwriting.</li>
+<li>A manager asked for the average income of approved applicants. The
+agent gave a confident number. 40% of the records it used had no income
+value at all.</li>
+<li>Finance asked why the agent’s capacity bill for one week was higher
+than the whole month’s budget.</li>
+</ol>
+<p>Nobody had changed the model. Nobody had changed the prompt. Every
+one of these problems came from somewhere else.</p>
+<h2 id="none-of-these-are-ai-problems">None of these are AI
+problems</h2>
+<p>Look at the four reports again. Wrong data visible: that’s security.
+“Done” when nothing happened: that’s how the agent writes data and reads
+errors. A confident answer from empty columns: that’s data quality. A
+runaway bill: that’s monitoring and limits.</p>
+<p>These are the same things Dynamics 365 teams have always had to get
+right. Security roles, business units, plugins, data quality,
+monitoring. What changed is that there is a new caller. The agent reads
+and writes Dataverse just like a form, a flow or an integration does,
+but it does so in plain language, for many users, very fast.</p>
+<p>That’s the idea behind this series: <strong>AI Agents on Dataverse,
+Built for Production</strong>. We won’t spend much time on prompts.
+We’ll spend it on what decides whether an agent survives week one:
+identity, data, business logic, human approval and operations.</p>
+<h2 id="the-one-idea-an-agent-is-just-another-user-of-your-data">The one
+idea: an agent is just another user of your data</h2>
+<p>If you remember one line from this series, make it this: <strong>an
+agent is just another user of your data. Secure it, validate it and log
+it like one.</strong></p>
+<p>Every production question about an agent maps to something you
+already know from CRM work:</p>
+<ul>
+<li><strong>Identity:</strong> Whose permissions does the agent use? If
+you skip it: users see data their role never allowed. In Dataverse you
+already have: security roles, business units, teams, column
+security.</li>
+<li><strong>Data:</strong> Is the data it answers from complete and
+current? If you skip it: confident answers from empty or stale columns.
+In Dataverse you already have: data quality checks, required columns,
+views.</li>
+<li><strong>Business logic:</strong> Does every change go through the
+same rules as a form save? If you skip it: changes that skip validation,
+or fail silently. In Dataverse you already have: plugins, Custom APIs,
+business rules.</li>
+<li><strong>Oversight:</strong> Which actions need a person to approve?
+If you skip it: the agent does something nobody can undo. In Dataverse
+you already have: approval flows, status reasons, audit.</li>
+<li><strong>Operations:</strong> Can you see what it did, and what it
+cost? If you skip it: no way to investigate, surprise bills. In
+Dataverse you already have: audit logs, Application Insights, capacity
+reports.</li>
+</ul>
+<p>A demo only needs the first column to look right. Production needs
+all five.</p>
+<h2 id="what-actually-happened-in-week-one">What actually happened in
+week one</h2>
+<h3 id="the-hyderabad-officer-saw-pune-loans-identity">1. The Hyderabad
+officer saw Pune loans (identity)</h3>
+<p><strong>What happened:</strong> The agent’s Dataverse action was set
+up with the maker’s connection. The maker was a system administrator. So
+every officer who asked a question got an answer with admin-level
+access, whatever their own role allowed.</p>
+<p><strong>The fix:</strong> Run the agent’s data actions with the end
+user’s credentials, so Dataverse applies that user’s security role and
+business unit. Then test as a real loan officer, never as the admin who
+built it.</p>
+<p><strong>Part of the series:</strong> Part 2, identity and
+security.</p>
+<h3 id="done-when-the-loan-never-moved-business-logic">2. “Done” when
+the loan never moved (business logic)</h3>
+<p><strong>What happened:</strong> A plugin blocks the move to Approved
+when mandatory documents are missing. It threw an error, exactly as
+designed. But the agent’s action never checked the result, so the agent
+said “Done.”</p>
+<p><strong>The fix:</strong> Give the agent one clear operation, such as
+a Custom API called ApproveLoan, that returns a result: success, or the
+reason it failed. Tell the agent to report that reason in plain words.
+Never let the agent decide success on its own.</p>
+<p><strong>Part of the series:</strong> Part 4, actions through Custom
+APIs and plugins.</p>
+<h3 id="a-confident-average-from-empty-data-data-quality">3. A confident
+average from empty data (data quality)</h3>
+<p><strong>What happened:</strong> The agent averaged the income column.
+40% of approved applications had no income value, so the number came
+from 60% of the records. The agent didn’t mention that.</p>
+<p><strong>The fix:</strong> Profile the data before you ground an agent
+on it. Make critical columns required. For numbers that drive decisions,
+give the agent an operation that returns the figure together with how
+many records were missing.</p>
+<p><strong>Part of the series:</strong> Part 3, grounding on Dataverse
+data.</p>
+<h3 id="a-weeks-bill-bigger-than-a-months-budget-operations">4. A week’s
+bill bigger than a month’s budget (operations)</h3>
+<p><strong>What happened:</strong> An autonomous trigger ran the agent
+on every loan update, including bulk updates from a nightly integration.
+Each run used capacity. Nobody was watching consumption.</p>
+<p><strong>The fix:</strong> Filter triggers to the changes that matter,
+set limits, and watch consumption from day one. Treat an agent like any
+other integration: it needs monitoring and alerts.</p>
+<p><strong>Part of the series:</strong> Part 6, testing, monitoring and
+cost.</p>
+<h2 id="the-lab-one-bank-one-agent-built-step-by-step">The lab: one
+bank, one agent, built step by step</h2>
+<p>The series uses the same lending bank as my Real-World and Plugins
+series, in the LoanHub lab environment. If you’ve read those, you
+already know the data.</p>
+<p><strong>The data the agent works with:</strong></p>
+<ul>
+<li>Customers and their KYC details (some columns protected by column
+security)</li>
+<li>Loan applications, with stages from Draft to Disbursed</li>
+<li>Documents attached to each application</li>
+<li>Branches and regions, set up as business units</li>
+<li>Loan officers, underwriters and managers, each with their own
+security role</li>
+</ul>
+<p><strong>The agent we’ll build, the LoanHub Assistant,
+will:</strong></p>
+<ul>
+<li>Answer questions about loans the user is allowed to see</li>
+<li>List applications waiting for documents or approval</li>
+<li>Update simple fields, such as a follow-up date</li>
+<li>Request approval for a stage change, without ever approving anything
+itself</li>
+</ul>
+<p>Each part adds one capability, then breaks it on purpose and shows
+how to debug it. Same approach as the Plugins and JavaScript series.</p>
+<h2 id="the-series-map">The series map</h2>
+<ul>
+<li><strong>Part 0, Your agent passed the demo (this article):</strong>
+Spot the five layers that decide whether an agent survives
+production</li>
+<li><strong>Part 1, Designing the agent’s job:</strong> Decide what the
+agent may read, change and never touch, before you build anything</li>
+<li><strong>Part 2, Identity and security:</strong> Make the agent
+respect security roles, business units and column security, and prove
+it</li>
+<li><strong>Part 3, Grounding on Dataverse data:</strong> Check data
+quality first, and make answers say when data is missing</li>
+<li><strong>Part 4, Acting through Custom APIs and plugins:</strong>
+Give the agent clear operations that go through your business rules and
+return real results</li>
+<li><strong>Part 5, Human in the loop:</strong> Route risky actions to
+an approver, with a clear audit trail</li>
+<li><strong>Part 6, Testing, monitoring and cost:</strong> Test with
+real roles, trace what the agent did, and control consumption</li>
+<li><strong>Part 7, Day-2 operations:</strong> Handle the problems that
+appear after go-live, and keep the agent healthy</li>
+</ul>
+<p>Every part has the same structure as my other series: a real
+scenario, the build, ways it breaks on purpose, Day-2 problems, using
+AI, a checklist and interview questions.</p>
+<h2 id="day-2-problems-after-go-live">Day-2 problems after go-live</h2>
+<p>These are the problems teams report most often once a Dataverse agent
+is live. Each one gets a full walkthrough later in the series.</p>
+<ul>
+<li><strong>“It works for the maker, but users get nothing”</strong>
+Usual cause: users have no security role in the environment, or haven’t
+consented to the connection. How to handle it: give users a role, then
+test with a real user account before go-live.</li>
+<li><strong>“It can’t find a record I can open in the app”</strong>
+Usual cause: the table isn’t enabled for Dataverse search, which the
+agent’s knowledge relies on. How to handle it: enable the table and its
+columns for search, then wait for indexing.</li>
+<li><strong>“It broke after we deployed to test”</strong> Usual cause:
+connection references and environment variables weren’t set in the
+target environment. How to handle it: set them during import, and add a
+smoke test to the pipeline.</li>
+<li><strong>“The audit log says the service account changed
+everything”</strong> Usual cause: actions run with a shared connection,
+not the user’s. How to handle it: use end-user authentication, so audit
+shows who actually asked.</li>
+<li><strong>“It worked yesterday, today it fails”</strong> Usual cause:
+someone changed a column or a choice value the action depends on. How to
+handle it: treat agent actions like integrations: version them and test
+after schema changes.</li>
+<li><strong>“Bulk requests fail with errors”</strong> Usual cause:
+service protection limits (HTTP 429) when the agent calls Dataverse too
+often. How to handle it: batch work in one Custom API call, and retry
+with back-off.</li>
+</ul>
+<h2 id="using-ai-to-build-agents-and-where-it-gets-it-wrong">Using AI to
+build agents, and where it gets it wrong</h2>
+<p>AI tools are genuinely useful when you build an agent. They are also
+confidently wrong in ways that matter for Dataverse.</p>
+<p><strong>Where AI helps:</strong></p>
+<ul>
+<li>Drafting agent instructions and topic descriptions, which you then
+test and tighten</li>
+<li>Generating test questions for each role: “Ask this as a loan
+officer, then as an underwriter”</li>
+<li>Writing the C# for a Custom API or plugin, which you then review
+line by line</li>
+<li>Summarising audit and trace logs when you investigate a bad
+answer</li>
+</ul>
+<p><strong>Where it gets it wrong:</strong></p>
+<ul>
+<li>It suggests a service account or admin connection “to avoid
+permission errors”. That’s exactly the shortcut that caused failure
+1.</li>
+<li>It mixes old CRM behaviour with today’s Dataverse, such as
+deprecated SDK calls or old security models.</li>
+<li>It assumes a write succeeded unless you make it check the
+response.</li>
+<li>It writes test questions that only follow the happy path, so they
+miss the role and data problems.</li>
+</ul>
+<p><strong>Simple rule:</strong> use AI to write the first draft and the
+test cases. Never let it decide who the agent runs as, or what it’s
+allowed to change.</p>
+<h2 id="before-your-agent-goes-live-a-checklist">Before your agent goes
+live: a checklist</h2>
+<ul>
+<li>The agent’s data actions run as the end user, not the maker or a
+service account</li>
+<li>Tested with at least one real user from each role, not as an
+admin</li>
+<li>Every table the agent reads has been profiled for missing
+values</li>
+<li>Every change goes through a Custom API or the normal save, so
+plugins and business rules run</li>
+<li>Every action returns success or a clear reason, and the agent
+reports it</li>
+<li>Risky actions (approvals, deletes, amounts) need a person to
+approve</li>
+<li>Audit is on for the tables the agent changes</li>
+<li>Triggers are filtered, limits are set, and someone watches
+consumption weekly</li>
+<li>Connection references and environment variables are set in every
+environment</li>
+</ul>
+<h2 id="interview-questions">Interview questions</h2>
+<p><strong>1. An agent shows a user records they shouldn’t see. Where do
+you look first?</strong></p>
+<p>Who the agent’s data action runs as. If it uses the maker’s or a
+service account’s connection, Dataverse applies that account’s role, not
+the user’s. Switch to end-user authentication and retest as that
+user.</p>
+<p><strong>2. Why route agent changes through a Custom API instead of
+letting it update columns directly?</strong></p>
+<p>A Custom API is one named operation with clear inputs, your
+validation, and a clear result. Plugins and business rules still run,
+and the agent gets a real success or failure to report.</p>
+<p><strong>3. The agent says an update worked, but the record didn’t
+change. What happened?</strong></p>
+<p>Usually the write failed, for example a plugin blocked it, and
+nothing checked the response. Make the action return the outcome, and
+make the agent report it.</p>
+<p><strong>4. How do you stop an agent giving confident answers from bad
+data?</strong></p>
+<p>Profile the data first, make critical columns required, and for
+important figures return the count of missing records with the
+answer.</p>
+<p><strong>5. How would you explain “an agent is just another user” to a
+business stakeholder?</strong></p>
+<p>The agent should only see and do what the person asking could do
+themselves. Every change it makes goes through the same rules and leaves
+the same audit trail as a person using the app.</p>
+<hr />
+<p><em>Next: Part 1, Designing the agent’s job. Need 1:1 help with
+Dynamics 365, Power Platform or interview prep? <a
+href="https://topmate.io/karthik.ithakota">topmate.io/karthik.ithakota</a></em></p>
+</article></body></html>
