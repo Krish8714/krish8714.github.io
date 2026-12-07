@@ -6,6 +6,7 @@ part: 12
 pubDate: 2026-11-20
 cover: /covers/plugins-part12.png
 tags: [Dataverse, Plugins, Dynamics 365]
+linkedin: "https://www.linkedin.com/pulse/dataverse-plugins-built-production-part-12-age-ai-agents-ithakota-xflhf/"
 ---
 
 *Part 12, the final part of my series, Dataverse Plugins: Built for Production. Eleven parts assumed the caller was a person in a form, an integration we designed, or an import we planned. Today the caller is an AI agent, and that changes what plugins are for.*

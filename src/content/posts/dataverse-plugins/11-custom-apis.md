@@ -6,6 +6,7 @@ part: 11
 pubDate: 2026-11-20
 cover: /covers/plugins-part11.png
 tags: [Dataverse, Plugins, Dynamics 365]
+linkedin: "https://www.linkedin.com/pulse/dataverse-plugins-built-production-part-11-custom-apis-ithakota-quhcf/"
 ---
 
 *Part 11 of my series, Dataverse Plugins: Built for Production. Every plugin so far has reacted to someone else's Create, Update or Delete. Today we define our own operation with Custom APIs, and then ask the most senior question in this series: when is a plugin the wrong answer?*
