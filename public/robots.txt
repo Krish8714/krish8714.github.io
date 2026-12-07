@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://krish8714.github.io/sitemap-index.xml
