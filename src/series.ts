@@ -101,7 +101,8 @@ export const SERIES: Series[] = [
 
 export const site = {
   name: 'Karthik Ithakota',
-  title: 'Karthik Ithakota · Dynamics 365, Power Platform & Azure',
+  brand: 'DATRIS Labs',
+  title: 'DATRIS Labs · Dynamics 365, Power Platform & Azure by Karthik Ithakota',
   description: 'Production-grade guides on Dynamics 365, Dataverse, Power Platform and Azure integration, from a Solution Architect (PL-600, PL-400).',
   linkedin: 'https://www.linkedin.com/in/karthik-ithakota-5a1188149/',
   email: 'ithakotakarthik72@gmail.com',
