@@ -17,7 +17,7 @@ const is = (p: string) => path.startsWith(url(p)) ? 'page' : undefined;
   <title>{fullTitle}</title>
   <meta name="description" content={description} />
   <link rel="canonical" href={canonical} />
-  <link rel="icon" href={url('/favicon.png')} type="image/png" />
+  <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
   <link rel="alternate" type="application/rss+xml" title={site.brand} href={url('/rss.xml')} />
   <meta property="og:type" content={type} />
   <meta property="og:title" content={fullTitle} />
@@ -35,7 +35,7 @@ const is = (p: string) => path.startsWith(url(p)) ? 'page' : undefined;
 <body>
   <header class="site-header">
     <div class="wrap">
-      <a class="brand" href={url('/')}><img class="brand-mark" src={url('/logo-mark.png')} alt="" width="36" height="34" /><span class="brand-text"><span class="bt-line"><b>DATRIS</b> <span>LABS</span></span><small>by Karthik Ithakota</small></span></a>
+      <a class="brand" href={url('/')}><img class="brand-mark" src={url('/mark.svg')} alt="" width="36" height="36" /><span class="brand-text"><span class="bt-line"><b>DATRIS</b> <span>LABS</span></span><small>by Karthik Ithakota</small></span></a>
       <nav class="nav" aria-label="Main">
         <a href={url('/series/')} aria-current={is('/series')}>Series</a>
         <a href={url('/training/')} aria-current={is('/training')}>Training</a>
