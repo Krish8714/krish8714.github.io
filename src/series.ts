@@ -16,7 +16,7 @@ export const SERIES: Series[] = [
     title: 'Azure Functions with Dynamics 365',
     tagline: 'Dataverse publishes, Azure delivers.',
     description: 'Integrating Dataverse with Azure the production way: webhooks and Service Bus, high-volume loads, Durable Functions, retries and dead-letter queues, and security.',
-    plannedParts: 6,
+    plannedParts: 10,
   },
   {
     slug: 'dynamics-365-real-world',

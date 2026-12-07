@@ -1,13 +1,14 @@
 ---
 title: "Securing the Integration: Managed Identity, Key Vault and No Secrets"
-description: "The bank's security team asked one question: where are the secrets, and who can see them? Our Azure Function held four, in plain text. The final part removes them: managed identity to Dataverse, Service Bus without a connection string, Key Vault references, and a Send-only key for Dataverse."
+description: "The bank's security team asked one question: where are the secrets, and who can see them? Our Azure Function held four, in plain text. Part 6 removes them: managed identity to Dataverse, Service Bus without a connection string, Key Vault references, and a Send-only key for Dataverse."
 series: azure-functions-dynamics-365
 part: 6
 pubDate: 2026-12-03
+cover: /covers/azure-part6.png
 tags: [Azure Functions, Dataverse, Dynamics 365, Security, Managed Identity, Key Vault]
 ---
 
-*Part 6, the final part of "Azure Functions with Dynamics 365".*
+*Part 6 of "Azure Functions with Dynamics 365", and the last of the outbound parts.*
 
 > **The safest secret is the one that doesn't exist.**
 
@@ -269,11 +270,27 @@ No. Azure roles control Azure resources. Access to Dataverse data comes only fro
 - [ ] Webhook keys in headers, named per function, with a rotation date
 - [ ] No tokens, keys or personal data in the logs
 
-## Wrapping up the series
+## Outbound: what this series has covered
 
-That's the end of "Azure Functions with Dynamics 365". Over six parts, LoanHub went from a first Function to an integration that handles high volume, long-running work, failures and retries, and now security, without a single secret in the Function App.
+Six parts, one direction: events going out of Dataverse to Azure.
 
-The idea behind all of it stays the same: **Dataverse publishes, Azure delivers.** Keep the save fast, move the heavy work to Azure, and make every piece safe to fail and safe to inspect.
+- **Part 1:** the basics: webhooks, Service Bus and Logic Apps
+- **Part 2:** high volume: keep the save fast, queue the work, let the Function scale
+- **Part 3:** Durable Functions for long-running, multi-step jobs
+- **Part 4:** webhooks vs Service Bus, and when to use which
+- **Part 5:** when things fail: retries, dead-letter queues and duplicates
+- **Part 6:** security: managed identity, Key Vault, Send-only keys, no secrets
+
+One rule ties it together: **Dataverse publishes, Azure delivers.** Keep the save fast, move the heavy work to Azure, and make every piece safe to fail and safe to inspect.
+
+## Next: inbound
+
+Real systems also push data back in: an ERP sending invoices, a payment gateway confirming payments, a partner sending applications. The next parts cover that direction:
+
+- **Part 7:** an HTTP-triggered Function that upserts into Dataverse with alternate keys
+- **Part 8:** bulk inbound with UpsertMultiple, inside the service protection limits
+- **Part 9:** a secure API for partners: API Management, validation and idempotency
+- **Part 10:** scheduled sync with timer triggers and delta tracking
 
 ---
 
