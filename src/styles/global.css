@@ -170,7 +170,7 @@ img { max-width: 100%; height: auto; }
   mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 
 /* hero with photo */
-.hero-logo { width: 280px; height: 280px; flex: none; background: #fff; border-radius: 28px; padding: 36px;
+.hero-logo { width: 180px; height: 180px; flex: none; background: #fff; border-radius: 22px; padding: 24px;
   box-shadow: 0 12px 40px rgba(0,0,0,.18); }
 .has-photo { display: flex; align-items: center; justify-content: space-between; gap: 48px; }
 .hero-photo { width: 300px; height: 300px; border-radius: 50%; object-fit: cover; flex: none;
