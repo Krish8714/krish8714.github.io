@@ -1,0 +1,278 @@
+---
+import Base from '../layouts/Base.astro';
+import { url } from '../series';
+---
+<Base title="Integration Playground" description="Break a Dynamics 365 to Azure integration on purpose: send loans through Dataverse, Service Bus and Azure Functions, kill the vendor, send duplicates, and watch retries, dead-letters and idempotency at work.">
+  <div class="page wrap">
+    <p class="eyebrow">Integration Playground</p>
+    <h1 class="pg-title">Break it on purpose</h1>
+    <p class="pg-lead">A live simulation of the outbound pattern from the <a href={url('/series/')}>Azure Functions series</a>. Send loans from Dataverse, then take the vendor down, flood the queue, or send duplicates. Switch to a direct webhook and see what you lose.</p>
+
+    <div class="pg-controls">
+      <div class="pg-group">
+        <span class="pg-label">Architecture</span>
+        <div class="seg" role="group" aria-label="Architecture">
+          <button type="button" data-mode="bus" class="on">Service Bus in the middle</button>
+          <button type="button" data-mode="hook">Direct webhook</button>
+        </div>
+      </div>
+      <div class="pg-group">
+        <span class="pg-label">Credit bureau</span>
+        <div class="seg" role="group" aria-label="Vendor health">
+          <button type="button" data-vendor="up" class="on">Healthy</button>
+          <button type="button" data-vendor="slow">Slow</button>
+          <button type="button" data-vendor="down">Down</button>
+        </div>
+      </div>
+      <div class="pg-group">
+        <span class="pg-label">Send</span>
+        <div class="pg-actions">
+          <button type="button" class="btn" id="send1">Submit a loan</button>
+          <button type="button" class="btn ghost" id="burst">Burst of 20</button>
+          <button type="button" class="btn ghost" id="dup">Send a duplicate</button>
+          <button type="button" class="btn ghost" id="resub" disabled>Resubmit dead-letters</button>
+          <button type="button" class="btn ghost" id="reset">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pg-stage">
+      <svg id="pg" viewBox="0 55 1000 270" role="img" aria-label="Animated integration pipeline">
+        <defs>
+          <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" class="ah"/></marker>
+        </defs>
+        <path id="lane" d="M120,120 L880,120" class="lane" marker-end="url(#ah)"/>
+        <path id="back" d="M820,150 C700,250 300,250 120,160" class="lane back" marker-end="url(#ah)"/>
+        <path id="dlqlane" d="M500,150 L500,250" class="lane dl" marker-end="url(#ah)"/>
+        <g class="node dv"><rect x="20" y="80" width="120" height="80" rx="12"/><text x="80" y="115">Dataverse</text><text x="80" y="137" class="sub">loan → Review</text></g>
+        <g class="node"><rect x="200" y="80" width="130" height="80" rx="12"/><text x="265" y="115" id="t-hop">Service</text><text x="265" y="137" class="sub" id="t-hop2">Endpoint</text></g>
+        <g class="node az" id="g-queue"><rect x="390" y="80" width="140" height="80" rx="12"/><text x="460" y="115">Queue</text><text x="460" y="137" class="sub" id="qdepth">0 waiting</text></g>
+        <g class="node az"><rect x="590" y="80" width="140" height="80" rx="12"/><text x="660" y="115">Azure Function</text><text x="660" y="137" class="sub">claim · call · write</text></g>
+        <g class="node ex" id="g-vendor"><rect x="790" y="80" width="150" height="80" rx="12"/><text x="865" y="115">Credit bureau</text><text x="865" y="137" class="sub" id="vstate">healthy</text></g>
+        <g class="node bad" id="g-dlq"><rect x="420" y="250" width="160" height="60" rx="12"/><text x="500" y="278">Dead-letter</text><text x="500" y="298" class="sub" id="dlqn">0 parked</text></g>
+        <text x="250" y="205" class="cap" id="backcap">score written back · upsert by key</text>
+        <g id="dots"></g>
+      </svg>
+    </div>
+
+    <div class="pg-stats">
+      <div class="stat ok"><b id="s-done">0</b><span>scored</span></div>
+      <div class="stat"><b id="s-retry">0</b><span>retries</span></div>
+      <div class="stat warn"><b id="s-dlq">0</b><span>dead-lettered</span></div>
+      <div class="stat bad"><b id="s-lost">0</b><span>lost forever</span></div>
+      <div class="stat"><b id="s-dup">0</b><span>duplicates blocked</span></div>
+    </div>
+
+    <div class="pg-verdict" id="verdict">Submit a loan to start.</div>
+
+    <h2 class="pg-h2">Event log</h2>
+    <ol class="pg-log" id="log" aria-live="polite"></ol>
+
+    <div class="pg-learn">
+      <h2 class="pg-h2">What you just saw</h2>
+      <ul>
+        <li><b>Direct webhook + vendor down:</b> Dataverse retries a few times, then gives up. The event is gone and nobody is told.</li>
+        <li><b>Service Bus + vendor down:</b> messages wait, retry with growing delays, and park in the dead-letter queue after 5 attempts. Bring the vendor back and resubmit: nothing is lost.</li>
+        <li><b>Duplicates:</b> every message carries a BusinessOperationId. The Function claims it with an alternate key first, so a second copy is completed without a second bureau charge.</li>
+        <li><b>Slow vendor:</b> each call has a hard timeout. A timeout counts as an attempt, so a slow vendor can't hold the Function forever.</li>
+      </ul>
+      <p>Build it for real in <a href={url('/series/')}>the Azure Functions series</a>, or learn it live in the <a href={url('/training/')}>Dynamics 365 Advanced Integration Program</a>.</p>
+    </div>
+  </div>
+
+<style>
+  .pg-title { font-size: clamp(34px, 5vw, 52px); margin: 4px 0 8px; }
+  .pg-lead { font-size: 18px; color: var(--ink-soft); max-width: 760px; }
+  .pg-controls { display: grid; gap: 14px; margin: 28px 0 18px; }
+  .pg-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .pg-label { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); min-width: 110px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: none; padding: 8px 16px; font: inherit; font-size: 14px; color: var(--ink-soft); cursor: pointer; }
+  .seg button.on { background: var(--brand); color: #fff; }
+  .pg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pg-actions .btn { cursor: pointer; font: inherit; font-size: 14px; padding: 8px 14px; }
+  .pg-actions .btn[disabled] { opacity: .4; cursor: not-allowed; }
+  .pg-stage { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px; overflow-x: auto; }
+  #pg { width: 100%; min-width: 640px; display: block; }
+  .lane { fill: none; stroke: var(--line); stroke-width: 3; }
+  .lane.back { stroke-dasharray: 6 6; }
+  .lane.dl { stroke: #d9534f55; stroke-dasharray: 4 5; }
+  .ah { fill: var(--ink-faint); }
+  .node rect { fill: var(--brand-soft); stroke: var(--brand); stroke-width: 2; transition: all .3s; }
+  .node.az rect { fill: #fff4ea; stroke: var(--accent); }
+  .node.ex rect { fill: #eefaf2; stroke: #2e8b57; }
+  .node.bad rect { fill: #fde8e8; stroke: #c0392b; }
+  .node text { text-anchor: middle; font: 700 15px system-ui, sans-serif; fill: #1b2a3a; }
+  .node text.sub { font: 500 12px system-ui, sans-serif; fill: #4b5a55; }
+  .node.down rect { fill: #3a1c1c; stroke: #ff5c5c; }
+  .node.down text { fill: #ffd6d6; }
+  .node.slow rect { stroke-dasharray: 6 4; animation: pulse 1s infinite; }
+  .node.off { opacity: .25; }
+  .node.hot rect { filter: drop-shadow(0 0 8px var(--accent)); }
+  @keyframes pulse { 50% { opacity: .55; } }
+  .cap { font: italic 12px system-ui, sans-serif; fill: var(--ink-faint); text-anchor: middle; }
+  .dot { transition: none; }
+  .pg-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 18px 0 10px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; }
+  .stat b { display: block; font-size: 30px; line-height: 1.1; }
+  .stat span { font-size: 13px; color: var(--ink-faint); }
+  .stat.ok b { color: #2e8b57; } .stat.warn b { color: var(--accent); } .stat.bad b { color: #c0392b; }
+  .pg-verdict { padding: 12px 16px; border-radius: 12px; background: var(--brand-soft); font-weight: 600; margin-bottom: 8px; }
+  .pg-verdict.bad { background: #fde8e8; color: #7a1f1f; }
+  .pg-h2 { font-size: 22px; margin: 28px 0 10px; }
+  .pg-log { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow-y: auto; font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--code-bg); color: #cfd8dc; border-radius: 12px; padding: 12px 16px; }
+  .pg-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pg-log .ok { color: #7ee2a8; } .pg-log .warn { color: #f0b46e; } .pg-log .bad { color: #ff8a80; } .pg-log .dim { color: #8aa0a8; }
+  .pg-learn ul { padding-left: 20px; } .pg-learn li { margin: 6px 0; }
+  @media (max-width: 700px) { .pg-stats { grid-template-columns: repeat(3, 1fr); } .pg-label { min-width: 0; width: 100%; } }
+</style>
+
+<script>
+  type Msg = { id: number; op: string; attempts: number; el: SVGCircleElement; dup?: boolean };
+  const $ = (s: string) => document.querySelector(s) as HTMLElement;
+  const svg = document.getElementById('pg') as unknown as SVGSVGElement;
+  const dots = document.getElementById('dots') as unknown as SVGGElement;
+  const lane = document.getElementById('lane') as unknown as SVGPathElement;
+  const back = document.getElementById('back') as unknown as SVGPathElement;
+  const dlqlane = document.getElementById('dlqlane') as unknown as SVGPathElement;
+  const S = { done: 0, retry: 0, dlq: 0, lost: 0, dup: 0 };
+  let mode: 'bus' | 'hook' = 'bus';
+  let vendor: 'up' | 'slow' | 'down' = 'up';
+  let seq = 1000;
+  const claimed = new Set<string>();
+  const parked: Msg[] = [];
+  const waiting = new Set<number>();
+  let lastOp = '';
+  const t0 = performance.now();
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function log(text: string, cls = '') {
+    const li = document.createElement('li');
+    const s = ((performance.now() - t0) / 1000).toFixed(1).padStart(6, ' ');
+    li.innerHTML = `<span class="dim">[${s}s]</span> <span class="${cls}">${text}</span>`;
+    const ol = $('#log'); ol.prepend(li);
+    while (ol.children.length > 120) ol.lastChild!.remove();
+  }
+  function stats() {
+    for (const k of Object.keys(S) as (keyof typeof S)[]) $('#s-' + k).textContent = String(S[k]);
+    $('#dlqn').textContent = `${parked.length} parked`;
+    $('#qdepth').textContent = `${waiting.size} waiting`;
+    ($('#resub') as HTMLButtonElement).disabled = parked.length === 0;
+    const v = $('#verdict');
+    if (S.lost > 0) { v.className = 'pg-verdict bad'; v.textContent = `${S.lost} loan${S.lost > 1 ? 's' : ''} lost with no trace. This is why the queue exists.`; }
+    else if (parked.length) { v.className = 'pg-verdict'; v.textContent = `${parked.length} parked safely in the dead-letter queue. Fix the vendor, then resubmit: zero loss.`; }
+    else if (S.done) { v.className = 'pg-verdict'; v.textContent = `${S.done} scored, ${S.dup} duplicate${S.dup === 1 ? '' : 's'} blocked, nothing lost.`; }
+  }
+  function dot(color: string) {
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('r', '9'); c.setAttribute('fill', color); c.setAttribute('class', 'dot');
+    c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', '2');
+    dots.appendChild(c); return c as SVGCircleElement;
+  }
+  function move(el: SVGCircleElement, path: SVGPathElement, from: number, to: number, ms: number) {
+    const L = path.getTotalLength();
+    return new Promise<void>(res => {
+      const start = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - start) / ms);
+        const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        const p = path.getPointAtLength(L * (from + (to - from) * e));
+        el.setAttribute('cx', String(p.x)); el.setAttribute('cy', String(p.y));
+        k < 1 ? requestAnimationFrame(step) : res();
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+  const flash = (id: string) => { const g = document.getElementById(id); g?.classList.add('hot'); setTimeout(() => g?.classList.remove('hot'), 400); };
+  const fade = async (el: SVGCircleElement) => { el.style.transition = 'opacity .5s'; el.style.opacity = '0'; await sleep(500); el.remove(); };
+
+  async function process(m: Msg, fromQueue = false) {
+    const maxAttempts = mode === 'bus' ? 5 : 3;
+    // Dataverse → hop (→ queue)
+    if (fromQueue) await move(m.el, dlqlane, 1, 0, 450);
+    else await move(m.el, lane, 0, mode === 'bus' ? .45 : .62, 700);
+    if (mode === 'bus') { waiting.add(m.id); stats(); flash('g-queue'); await sleep(250 + Math.random() * 300); waiting.delete(m.id); stats(); }
+    // idempotency claim
+    await move(m.el, lane, mode === 'bus' ? .45 : .62, .7, 350);
+    if (mode === 'bus' && claimed.has(m.op)) {
+      S.dup++; stats(); log(`#${m.id} ${m.op}: claim exists → completed without calling the bureau`, 'ok');
+      m.el.setAttribute('fill', '#7ee2a8'); await fade(m.el); return;
+    }
+    while (true) {
+      m.attempts++;
+      await move(m.el, lane, .7, .9, 400);
+      flash('g-vendor');
+      if (vendor === 'up' || (vendor === 'slow' && Math.random() < .55)) {
+        if (mode === 'hook' && claimed.has(m.op)) { log(`#${m.id} ${m.op}: no claim check, bureau charged twice`, 'bad'); }
+        claimed.add(m.op);
+        const score = 600 + Math.floor(Math.random() * 250);
+        await move(m.el, back, 0, 1, 900);
+        S.done++; stats(); log(`#${m.id} ${m.op}: scored ${score} on attempt ${m.attempts}, written back by alternate key`, 'ok');
+        m.el.setAttribute('fill', '#2e8b57'); await fade(m.el); return;
+      }
+      const why = vendor === 'down' ? '503 from bureau' : 'timeout after 10 s';
+      if (vendor === 'slow') { (m.el as any).style.opacity = '.6'; await sleep(600); (m.el as any).style.opacity = '1'; }
+      if (m.attempts >= maxAttempts) {
+        if (mode === 'hook') {
+          S.lost++; stats(); log(`#${m.id} ${m.op}: ${why}, Dataverse gave up after ${m.attempts} tries. EVENT LOST.`, 'bad');
+          m.el.setAttribute('fill', '#c0392b'); await move(m.el, lane, .9, 1, 300); await fade(m.el); return;
+        }
+        m.el.setAttribute('fill', '#c0392b');
+        await move(m.el, lane, .9, .5, 500);
+        await move(m.el, dlqlane, 0, 1, 600);
+        parked.push(m); S.dlq++; stats();
+        log(`#${m.id} ${m.op}: ${why} on attempt ${m.attempts}/${maxAttempts} → dead-lettered with reason`, 'warn');
+        return;
+      }
+      S.retry++; stats();
+      const delay = mode === 'bus' ? 300 * 2 ** (m.attempts - 1) : 300;
+      log(`#${m.id} ${m.op}: ${why} (attempt ${m.attempts}/${maxAttempts}) → retry in ${mode === 'bus' ? (2 ** (m.attempts - 1)) * 30 + ' s' : 'a few minutes'}`, 'warn');
+      m.el.setAttribute('fill', '#f0a35e');
+      await move(m.el, lane, .9, .7, 300);
+      await sleep(delay);
+    }
+  }
+
+  function send(dup = false) {
+    const id = ++seq;
+    const op = dup && lastOp ? lastOp : `LN-${String(id).padStart(6, '0')}-review`;
+    lastOp = op;
+    const m: Msg = { id, op, attempts: 0, el: dot(dup ? '#9b59b6' : '#1d4f7a'), dup };
+    log(`#${id} ${op}: ${dup ? 'DUPLICATE delivery' : 'loan moved to Review'} → ${mode === 'bus' ? 'Service Endpoint posts to queue' : 'webhook POST'}`, dup ? 'warn' : '');
+    process(m);
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => b.onclick = () => {
+    mode = b.dataset.mode as any;
+    document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+    $('#g-queue').classList.toggle('off', mode === 'hook');
+    $('#g-dlq').classList.toggle('off', mode === 'hook');
+    $('#t-hop').textContent = mode === 'bus' ? 'Service' : 'Webhook';
+    $('#t-hop2').textContent = mode === 'bus' ? 'Endpoint' : 'HTTP POST';
+    log(mode === 'bus' ? 'Architecture: Service Bus in the middle' : 'Architecture: direct webhook, no queue, no claim check', 'dim');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-vendor]').forEach(b => b.onclick = () => {
+    vendor = b.dataset.vendor as any;
+    document.querySelectorAll('[data-vendor]').forEach(x => x.classList.toggle('on', x === b));
+    const g = $('#g-vendor'); g.classList.toggle('down', vendor === 'down'); g.classList.toggle('slow', vendor === 'slow');
+    $('#vstate').textContent = vendor === 'up' ? 'healthy' : vendor === 'slow' ? 'slow (timeouts)' : 'DOWN';
+    log(`Credit bureau is now ${vendor === 'up' ? 'healthy' : vendor === 'slow' ? 'slow' : 'down'}`, vendor === 'up' ? 'ok' : 'bad');
+  });
+  $('#send1').onclick = () => send();
+  $('#burst').onclick = async () => { for (let i = 0; i < 20; i++) { send(); await sleep(120); } };
+  $('#dup').onclick = () => { if (!lastOp) send(); send(true); };
+  $('#resub').onclick = async () => {
+    const batch = parked.splice(0); stats();
+    log(`Resubmitting ${batch.length} dead-lettered message${batch.length > 1 ? 's' : ''}`, 'dim');
+    for (const m of batch) {
+      m.attempts = 0; m.el.setAttribute('fill', '#1d4f7a');
+      process(m, true);
+      await sleep(180);
+    }
+  };
+  $('#reset').onclick = () => location.reload();
+  void svg;
+</script>
+</Base>

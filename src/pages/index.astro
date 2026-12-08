@@ -17,9 +17,11 @@ const latest = [...posts].sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDa
     <ul class="badges"><li>PL-600 Solution Architect</li><li>PL-400 Developer</li><li>Azure Integration</li><li>Data Migration</li></ul>
     <div class="btn-row">
       <a class="btn" href="#series">Start reading</a>
+      <a class="btn ghost" href={url('/training/')}>Training programs</a>
+      <a class="btn ghost" href={url('/playground/')}>Break an integration ⚡</a>
     </div>
     </div>
-    {V === 'photo' && <img class="hero-art" src={url('/images/hero-flow.svg')} alt="Dynamics 365 and Dataverse connected to plugins, Service Bus, Azure Functions, and data and AI" width="300" height="300" />}
+    {V === 'photo' && <img class="hero-logo" src={url('/mark.svg')} alt="DATRIS Labs logo" width="300" height="300" />}
   </section>
 
   <section class="section wrap" id="series">

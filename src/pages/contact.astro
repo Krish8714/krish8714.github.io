@@ -1,0 +1,22 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, url } from '../series';
+---
+<Base title="Contact" description="Get in touch with Karthik Ithakota about training, mentoring or Dynamics 365 consulting.">
+  <div class="page wrap measure">
+    <p class="eyebrow">Contact</p>
+    <h1>Let's talk about what you need</h1>
+    <p style="font-size:19px;color:var(--ink-soft)">Message me on LinkedIn or by email. I usually reply within a day.</p>
+
+    <p class="btn-row"><a class="btn" href={site.linkedin}>Message on LinkedIn</a> <a class="btn ghost" href={`mailto:${site.email}?subject=Training%20enquiry`}>Email me</a></p>
+
+    <h2 style="margin-top:40px">To get a useful reply quickly, tell me</h2>
+    <ol>
+      <li>Your current role and years of experience</li>
+      <li>What you want: a <a href={url('/training/')}>training program</a>, a <a href={url('/mentoring/')}>mentoring session</a>, or help with a project</li>
+      <li>Your goal and timeline, for example "interview-ready in two months"</li>
+      <li>Your country and preferred days or times</li>
+    </ol>
+    <p style="color:var(--ink-faint);font-size:15px">Please describe projects in general terms. Don't send client names, client documents or code.</p>
+  </div>
+</Base>

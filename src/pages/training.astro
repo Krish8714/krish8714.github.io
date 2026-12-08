@@ -1,0 +1,54 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, url } from '../series';
+---
+<Base title="Training programs" description="Live, hands-on Dynamics 365, Power Platform and Azure integration training: the Dynamics 365 Advanced Integration Program and the Dynamics 365 CE Developer Program (0 to 4 years).">
+  <div class="page wrap measure">
+    <p class="eyebrow">Training programs</p>
+    <h1>Learn Dynamics 365 the way real projects need it</h1>
+    <p style="font-size:19px;color:var(--ink-soft)">Live, hands-on sessions built around one realistic lending project. You build every piece yourself, break it on purpose, fix it, and learn how to explain it in an interview.</p>
+
+    <div class="pricing">
+      <div class="price-card">
+        <h3>Dynamics 365 Advanced Integration Program</h3>
+        <p style="color:var(--ink-soft);margin:0 0 8px">For senior consultants moving to Solution Architect roles</p>
+        <div class="price">Fee on request</div>
+        <ul>
+          <li>Dataverse Web API, plugins and Custom APIs</li>
+          <li>Azure Functions, Durable Functions, Service Bus</li>
+          <li>Security with managed identity and Key Vault</li>
+          <li>Data migration with ADF, ALM with Azure DevOps, monitoring</li>
+          <li>4 coaching sessions: solution design, project story, resume, mock architect interview</li>
+        </ul>
+        <p style="font-size:14px;color:var(--ink-faint);margin:8px 0 0">A technical-only option (12 sessions, no coaching) is also available.</p>
+      </div>
+      <div class="price-card">
+        <h3>Dynamics 365 CE Developer Program</h3>
+        <p style="color:var(--ink-soft);margin:0 0 8px">For developers with 0 to 4 years</p>
+        <div class="price">Fee on request</div>
+        <ul>
+          <li>Dataverse, security, model-driven apps, FetchXML</li>
+          <li>JavaScript, TypeScript and an intro to PCF</li>
+          <li>C# plugins, custom workflow activities, Custom APIs</li>
+          <li>Power Automate, canvas apps, Power Pages, Copilot Studio</li>
+          <li>Web API, Azure basics, ALM, then a capstone project and mock interviews</li>
+        </ul>
+        <p style="font-size:14px;color:var(--ink-faint);margin:8px 0 0">Next batch planned for March 2027.</p>
+      </div>
+    </div>
+
+    <h2 style="margin-top:40px">How every session works</h2>
+    <ul>
+      <li><strong>Design first:</strong> the business problem and why one approach beats another.</li>
+      <li><strong>You build it:</strong> hands-on in your own environment, not watching a screen.</li>
+      <li><strong>Day-2 problems:</strong> what breaks in production and how to find the cause.</li>
+      <li><strong>Using AI:</strong> where AI helps with the topic, and where it gets it wrong.</li>
+      <li><strong>Interview practice:</strong> the questions real panels ask, answered out loud.</li>
+    </ul>
+
+    <h2 style="margin-top:32px">Before you join</h2>
+    <p>Sessions are live online, on weekends, in India time (IST). You practise on a sample project, never on your client's systems, data or code. International learners are welcome; ask for USD pricing.</p>
+
+    <p class="btn-row" style="margin-top:24px"><a class="btn" href={url('/contact/')}>Ask about a program</a> <a class="btn ghost" href={url('/mentoring/')}>Single mentoring sessions</a></p>
+  </div>
+</Base>
