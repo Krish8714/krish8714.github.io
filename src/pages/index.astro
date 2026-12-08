@@ -17,10 +17,10 @@ const latest = [...posts].sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDa
     <ul class="badges"><li>PL-600 Solution Architect</li><li>PL-400 Developer</li><li>Azure Integration</li><li>Data Migration</li></ul>
     <div class="btn-row">
       <a class="btn" href="#series">Start reading</a>
-      <a class="btn ghost" href={url('/training/')}>Training programs</a>
+      <a class="btn ghost" href={url('/mentoring/')}>1:1 mentoring</a>
     </div>
     </div>
-    {V === 'photo' && <img class="hero-logo" src={url('/mark.svg')} alt="DATRIS Labs logo" width="300" height="300" />}
+    {V === 'photo' && <img class="hero-photo" src={url('/images/karthik.jpg')} alt="Karthik Ithakota" width="320" height="320" />}
   </section>
 
   <section class="section wrap" id="series">
