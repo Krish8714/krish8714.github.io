@@ -6,6 +6,7 @@ part: 6
 pubDate: 2026-12-03
 cover: /covers/azure-part6.png
 tags: [Azure Functions, Dataverse, Dynamics 365, Security, Managed Identity, Key Vault]
+linkedin: "https://www.linkedin.com/pulse/azure-functions-dynamics-365-securing-integration-managed-ithakota-tbtof/"
 ---
 
 *Part 6 of "Azure Functions with Dynamics 365", and the last of the outbound parts.*
