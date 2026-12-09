@@ -1,565 +1,201 @@
 <!DOCTYPE html>
+
 <html><head><meta content="noindex" name="robots"/><meta charset="utf-8"/><title>Data Engineering for CRM People (Part 1): When One Server Isn't Enough, HDFS and the Data Lake</title></head><body><h1>Data Engineering for CRM People (Part 1): When One Server Isn't Enough, HDFS and the Data Lake</h1>
-<p><em>Part 1 of my series Data Engineering for CRM People. No data
-engineering knowledge needed. If you know Dynamics 365, you already know
-more of this than you think.</em></p>
+<p><em>Part 1 of my series Data Engineering for CRM People. No data engineering knowledge needed. If you know Dynamics 365, you already know more of this than you think.</em></p>
 <blockquote>
-<p><strong>Split the data. Copy it. Send the code to where it
-lives.</strong></p>
+<p><strong>Split the data. Copy it. Send the code to where it lives.</strong></p>
 </blockquote>
-<h3 id="the-story-every-loan-since-2014">The story: "Every loan since
-2014"</h3>
-<p>The lending bank from my CRM Data Migration series went live on
-Dynamics 365 a year ago. Loans, customers and repayments all live in
-Dataverse now, and the business is happy.</p>
+<h3 id="the-story-every-loan-since-2014">The story: "Every loan since 2014"</h3>
+<p>The lending bank from my CRM Data Migration series went live on Dynamics 365 a year ago. Loans, customers and repayments all live in Dataverse now, and the business is happy.</p>
 <p>Then the risk team sends one message:</p>
-<p><strong>"Show me missed EMIs by branch, for every loan since 2014.
-Every month."</strong></p>
+<p><strong>"Show me missed EMIs by branch, for every loan since 2014. Every month."</strong></p>
 <p>That's around 2 TB of repayment history, and it grows every day.</p>
-<p>You try the obvious things. An Advanced Find times out. An export to
-Excel stops at 1,048,576 rows. A SQL Server copy on one big server
-works, but the report takes hours, and nobody wants to explain what
-happens when that one server's disk fails.</p>
-<p>Dataverse is built for one loan at a time: open it, update it, save
-it in under a second. It was never built to read ten years of loans at
-once. That's a different job, and it needs a different kind of
-system.</p>
-<p>This part explains that system from the ground up. By the end you'll
-be able to:</p>
+<p>You try the obvious things. An Advanced Find times out. An export to Excel stops at 1,048,576 rows. A SQL Server copy on one big server works, but the report takes hours, and nobody wants to explain what happens when that one server's disk fails.</p>
+<p>Dataverse is built for one loan at a time: open it, update it, save it in under a second. It was never built to read ten years of loans at once. That's a different job, and it needs a different kind of system.</p>
+<p>This part explains that system from the ground up. By the end you'll be able to:</p>
 <ul>
-<li>explain why one server stops being enough, and what "scale out"
-means,</li>
+<li>explain why one server stops being enough, and what "scale out" means,</li>
 <li>describe how HDFS stores a file across many machines,</li>
 <li>explain why the default block size is 128 MB,</li>
-<li>say what happens when a machine dies, and answer the Secondary
-NameNode question correctly,</li>
-<li>explain why most teams now use ADLS Gen2 or Amazon S3 instead of
-HDFS,</li>
+<li>say what happens when a machine dies, and answer the Secondary NameNode question correctly,</li>
+<li>explain why most teams now use ADLS Gen2 or Amazon S3 instead of HDFS,</li>
 <li>run the basic HDFS commands yourself.</li>
 </ul>
 <h3 id="the-change-in-thinking">The change in thinking</h3>
-<p>In CRM you think in <strong>records</strong>. One customer, one loan,
-one form, one save.</p>
-<p>In data engineering you think in <strong>datasets</strong>. All
-customers, all loans, all repayments, read together to answer one
-question.</p>
-<table>
-<thead>
-<tr class="header">
-<th>In CRM you ask</th>
-<th>In data engineering you ask</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>What's the status of loan L-2041?</td>
-<td>How many loans missed an EMI last month, by branch?</td>
-</tr>
-<tr class="even">
-<td>Update this customer's phone number</td>
-<td>Recalculate the risk score for all 600,000 customers tonight</td>
-</tr>
-<tr class="odd">
-<td>Show me my open cases</td>
-<td>Show me 10 years of cases, grouped by product and month</td>
-</tr>
-</tbody>
-</table>
-<p>The first column needs a fast database. The second needs many
-machines working together.</p>
+<p>In CRM you think in <strong>records</strong>. One customer, one loan, one form, one save.</p>
+<p>In data engineering you think in <strong>datasets</strong>. All customers, all loans, all repayments, read together to answer one question.</p>
+<ul><li><strong>What's the status of loan L-2041?</strong> — In data engineering you ask: How many loans missed an EMI last month, by branch?</li><li><strong>Update this customer's phone number</strong> — In data engineering you ask: Recalculate the risk score for all 600,000 customers tonight</li><li><strong>Show me my open cases</strong> — In data engineering you ask: Show me 10 years of cases, grouped by product and month</li></ul>
+<p>The first column needs a fast database. The second needs many machines working together.</p>
 <h3 id="words-you-need-first">Words you need first</h3>
-<table>
-<thead>
-<tr class="header">
-<th>Word</th>
-<th>What it means</th>
-<th>Dynamics 365 equivalent you already know</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><strong>Cluster</strong></td>
-<td>A group of machines working as one system</td>
-<td>An environment (many servers you never see)</td>
-</tr>
-<tr class="even">
-<td><strong>Node</strong></td>
-<td>One machine in the cluster</td>
-<td>One server behind your environment</td>
-</tr>
-<tr class="odd">
-<td><strong>HDFS</strong></td>
-<td>Hadoop Distributed File System: stores files across many nodes</td>
-<td>Dataverse storage, but for files, not rows</td>
-</tr>
-<tr class="even">
-<td><strong>Block</strong></td>
-<td>One piece of a file, 128 MB by default</td>
-<td>A batch in a migration package</td>
-</tr>
-<tr class="odd">
-<td><strong>NameNode</strong></td>
-<td>The master: knows where every block is, holds no data</td>
-<td>Dataverse metadata (table definitions, not rows)</td>
-</tr>
-<tr class="even">
-<td><strong>DataNode</strong></td>
-<td>A worker that stores the actual blocks</td>
-<td>The database that holds the rows</td>
-</tr>
-<tr class="odd">
-<td><strong>Replica</strong></td>
-<td>A copy of a block on another node</td>
-<td>Redundant storage Microsoft keeps for you</td>
-</tr>
-<tr class="even">
-<td><strong>Data lake</strong></td>
-<td>Cheap storage for huge amounts of raw files</td>
-<td>Where Synapse Link exports your Dataverse tables</td>
-</tr>
-</tbody>
-</table>
-<h3 id="step-1-why-one-server-stops-being-enough">Step 1: Why one server
-stops being enough</h3>
-<p>Data becomes "big" when one machine can't keep up with it. People
-describe this with three Vs:</p>
+<ul><li><strong><strong>Cluster</strong></strong> — What it means: A group of machines working as one system; Dynamics 365 equivalent you already know: An environment (many servers you never see)</li><li><strong><strong>Node</strong></strong> — What it means: One machine in the cluster; Dynamics 365 equivalent you already know: One server behind your environment</li><li><strong><strong>HDFS</strong></strong> — What it means: Hadoop Distributed File System: stores files across many nodes; Dynamics 365 equivalent you already know: Dataverse storage, but for files, not rows</li><li><strong><strong>Block</strong></strong> — What it means: One piece of a file, 128 MB by default; Dynamics 365 equivalent you already know: A batch in a migration package</li><li><strong><strong>NameNode</strong></strong> — What it means: The master: knows where every block is, holds no data; Dynamics 365 equivalent you already know: Dataverse metadata (table definitions, not rows)</li><li><strong><strong>DataNode</strong></strong> — What it means: A worker that stores the actual blocks; Dynamics 365 equivalent you already know: The database that holds the rows</li><li><strong><strong>Replica</strong></strong> — What it means: A copy of a block on another node; Dynamics 365 equivalent you already know: Redundant storage Microsoft keeps for you</li><li><strong><strong>Data lake</strong></strong> — What it means: Cheap storage for huge amounts of raw files; Dynamics 365 equivalent you already know: Where Synapse Link exports your Dataverse tables</li></ul>
+<h3 id="step-1-why-one-server-stops-being-enough">Step 1: Why one server stops being enough</h3>
+<p>Data becomes "big" when one machine can't keep up with it. People describe this with three Vs:</p>
 <ul>
-<li><strong>Volume:</strong> too much data to store or process on one
-machine.</li>
-<li><strong>Velocity:</strong> data arriving faster than one machine can
-handle (payments, clicks, sensor readings).</li>
-<li><strong>Variety:</strong> not just tables, but JSON, logs, PDFs and
-images too.</li>
+<li><strong>Volume:</strong> too much data to store or process on one machine.</li>
+<li><strong>Velocity:</strong> data arriving faster than one machine can handle (payments, clicks, sensor readings).</li>
+<li><strong>Variety:</strong> not just tables, but JSON, logs, PDFs and images too.</li>
 </ul>
 <p>When a system gets too slow, there are only two ways to grow:</p>
-<p><strong>Scale up (vertical):</strong> buy a bigger server, with more
-CPU, more RAM and more disk. It's simple, and nothing in your code
-changes. But there's a ceiling (the biggest server you can buy), the
-price rises much faster than the power, and if that one machine fails,
-everything stops.</p>
-<p><strong>Scale out (horizontal):</strong> add many ordinary machines
-and split the work between them. There's no fixed ceiling: need more
-power, add more machines. And losing one machine doesn't stop the
-others.</p>
-<p>If you've run SSIS packages in parallel to load a huge migration,
-you've already used the scale-out idea: split the data into chunks and
-load them side by side.</p>
-<p>Every big data system scales out. That means every big data system
-has to answer two questions:</p>
+<p><strong>Scale up (vertical):</strong> buy a bigger server, with more CPU, more RAM and more disk. It's simple, and nothing in your code changes. But there's a ceiling (the biggest server you can buy), the price rises much faster than the power, and if that one machine fails, everything stops.</p>
+<p><strong>Scale out (horizontal):</strong> add many ordinary machines and split the work between them. There's no fixed ceiling: need more power, add more machines. And losing one machine doesn't stop the others.</p>
+<p>If you've run SSIS packages in parallel to load a huge migration, you've already used the scale-out idea: split the data into chunks and load them side by side.</p>
+<p>Every big data system scales out. That means every big data system has to answer two questions:</p>
 <ol type="1">
-<li><strong>How do we store data across many machines?</strong>
-(distributed storage: this part)</li>
-<li><strong>How do we process data across many machines?</strong>
-(distributed processing: the next part)</li>
+<li><strong>How do we store data across many machines?</strong> (distributed storage: this part)</li>
+<li><strong>How do we process data across many machines?</strong> (distributed processing: the next part)</li>
 </ol>
-<h3 id="step-2-how-hdfs-stores-a-file">Step 2: How HDFS stores a
-file</h3>
-<p><img
-src="https://krish8714.github.io/images/de-part1-hdfs-storage.png"
-alt="How HDFS stores a 500 MB loan file: split into 128 MB blocks, mapped by the NameNode, stored with 3 copies across two racks" /></p>
+<h3 id="step-2-how-hdfs-stores-a-file">Step 2: How HDFS stores a file</h3>
+<p><img alt="How HDFS stores a 500 MB loan file: split into 128 MB blocks, mapped by the NameNode, stored with 3 copies across two racks" src="https://krish8714.github.io/images/de-part1-hdfs-storage.png"/></p>
 <p>HDFS has two kinds of machines:</p>
 <ul>
-<li><strong>One NameNode (the master).</strong> It holds only the map:
-which blocks make up each file, and which DataNodes hold each
-block.</li>
-<li><strong>Many DataNodes (the workers).</strong> They hold the actual
-blocks.</li>
+<li><strong>One NameNode (the master).</strong> It holds only the map: which blocks make up each file, and which DataNodes hold each block.</li>
+<li><strong>Many DataNodes (the workers).</strong> They hold the actual blocks.</li>
 </ul>
-<p>Take one 500 MB file of loan repayments, <code>loans.csv</code>, on a
-cluster with 4 DataNodes.</p>
-<p><strong>Why not store it whole on one DataNode?</strong> Because then
-one machine does all the work while the other three sit idle. That's the
-one-big-server problem again.</p>
+<p>Take one 500 MB file of loan repayments, <code>loans.csv</code>, on a cluster with 4 DataNodes.</p>
+<p><strong>Why not store it whole on one DataNode?</strong> Because then one machine does all the work while the other three sit idle. That's the one-big-server problem again.</p>
 <p><strong>So HDFS splits it into blocks of 128 MB:</strong></p>
-<table>
-<thead>
-<tr class="header">
-<th>Block</th>
-<th>Size</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Block 1</td>
-<td>128 MB</td>
-</tr>
-<tr class="even">
-<td>Block 2</td>
-<td>128 MB</td>
-</tr>
-<tr class="odd">
-<td>Block 3</td>
-<td>128 MB</td>
-</tr>
-<tr class="even">
-<td>Block 4</td>
-<td>116 MB</td>
-</tr>
-</tbody>
-</table>
-<p>The last block is only as big as the data left over. HDFS doesn't pad
-it to 128 MB, so no space is wasted.</p>
-<p>The blocks are spread across the DataNodes, and the NameNode writes
-down where each one went. A 1 GB file (1,024 MB) becomes 8 blocks. One
-DataNode can hold blocks from many files.</p>
+<ul><li><strong>Block 1</strong> — Size: 128 MB</li><li><strong>Block 2</strong> — Size: 128 MB</li><li><strong>Block 3</strong> — Size: 128 MB</li><li><strong>Block 4</strong> — Size: 116 MB</li></ul>
+<p>The last block is only as big as the data left over. HDFS doesn't pad it to 128 MB, so no space is wasted.</p>
+<p>The blocks are spread across the DataNodes, and the NameNode writes down where each one went. A 1 GB file (1,024 MB) becomes 8 blocks. One DataNode can hold blocks from many files.</p>
 <p><strong>Reading the file back:</strong></p>
 <ol type="1">
-<li>The client asks the NameNode: "Where is
-<code>loans.csv</code>?"</li>
-<li>The NameNode checks its map and returns the location of each
-block.</li>
-<li>The client reads the blocks directly from the DataNodes, several at
-the same time.</li>
+<li>The client asks the NameNode: "Where is <code>loans.csv</code>?"</li>
+<li>The NameNode checks its map and returns the location of each block.</li>
+<li>The client reads the blocks directly from the DataNodes, several at the same time.</li>
 </ol>
-<p>The data never passes through the NameNode. It only gives directions,
-like the index page of a book: the index tells you the page number, and
-you read the page yourself.</p>
-<h3 id="step-3-why-the-block-size-is-128-mb">Step 3: Why the block size
-is 128 MB</h3>
-<p>Block size is a trade-off between parallelism and the NameNode's
-workload. Take a 1 GB file:</p>
-<table>
-<thead>
-<tr class="header">
-<th>Block size</th>
-<th>Blocks for 1 GB</th>
-<th>What happens</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>32 MB</td>
-<td>32</td>
-<td>More parallel work, but the NameNode tracks 4 times as many
-entries</td>
-</tr>
-<tr class="even">
-<td>64 MB</td>
-<td>16</td>
-<td>More parallel work, heavier NameNode</td>
-</tr>
-<tr class="odd">
-<td><strong>128 MB (default)</strong></td>
-<td><strong>8</strong></td>
-<td><strong>The balance point</strong></td>
-</tr>
-<tr class="even">
-<td>256 MB</td>
-<td>4</td>
-<td>Lighter NameNode, less parallel work</td>
-</tr>
-<tr class="odd">
-<td>512 MB</td>
-<td>2</td>
-<td>Lightest NameNode, very little parallel work</td>
-</tr>
-</tbody>
-</table>
-<p>Every block is one entry in the NameNode's memory. Smaller blocks
-mean more machines can work at once, but the NameNode has to remember
-far more. Bigger blocks lighten the NameNode, but fewer machines get a
-share of the work.</p>
-<h3 id="step-4-what-happens-when-a-machine-dies">Step 4: What happens
-when a machine dies</h3>
-<p><strong>When a DataNode dies:</strong> every block is stored 3 times
-by default (the replication factor), on different DataNodes. If one
-DataNode dies, readers use another copy, and HDFS quietly makes a new
-copy elsewhere to get back to 3.</p>
-<p><strong>Racks:</strong> a rack is a group of servers in one place,
-sharing power and network. If all 3 copies sat on one rack, one power
-failure would take out all of them. So HDFS places them carefully: one
-copy on one rack, and the other two on a different rack. That survives a
-whole rack going down without sending every copy across the slower link
-between racks.</p>
-<p><strong>When the NameNode dies:</strong> without the map, nobody can
-find any block. This is where many people (and many tutorials) get it
-wrong:</p>
+<p>The data never passes through the NameNode. It only gives directions, like the index page of a book: the index tells you the page number, and you read the page yourself.</p>
+<h3 id="step-3-why-the-block-size-is-128-mb">Step 3: Why the block size is 128 MB</h3>
+<p>Block size is a trade-off between parallelism and the NameNode's workload. Take a 1 GB file:</p>
+<ul><li><strong>32 MB</strong> — Blocks for 1 GB: 32; What happens: More parallel work, but the NameNode tracks 4 times as many entries</li><li><strong>64 MB</strong> — Blocks for 1 GB: 16; What happens: More parallel work, heavier NameNode</li><li><strong><strong>128 MB (default)</strong></strong> — Blocks for 1 GB: <strong>8</strong>; What happens: <strong>The balance point</strong></li><li><strong>256 MB</strong> — Blocks for 1 GB: 4; What happens: Lighter NameNode, less parallel work</li><li><strong>512 MB</strong> — Blocks for 1 GB: 2; What happens: Lightest NameNode, very little parallel work</li></ul>
+<p>Every block is one entry in the NameNode's memory. Smaller blocks mean more machines can work at once, but the NameNode has to remember far more. Bigger blocks lighten the NameNode, but fewer machines get a share of the work.</p>
+<h3 id="step-4-what-happens-when-a-machine-dies">Step 4: What happens when a machine dies</h3>
+<p><strong>When a DataNode dies:</strong> every block is stored 3 times by default (the replication factor), on different DataNodes. If one DataNode dies, readers use another copy, and HDFS quietly makes a new copy elsewhere to get back to 3.</p>
+<p><strong>Racks:</strong> a rack is a group of servers in one place, sharing power and network. If all 3 copies sat on one rack, one power failure would take out all of them. So HDFS places them carefully: one copy on one rack, and the other two on a different rack. That survives a whole rack going down without sending every copy across the slower link between racks.</p>
+<p><strong>When the NameNode dies:</strong> without the map, nobody can find any block. This is where many people (and many tutorials) get it wrong:</p>
 <ul>
-<li>The <strong>Secondary NameNode</strong> is NOT a backup that takes
-over. Its job is housekeeping: it regularly merges the NameNode's change
-log into a fresh checkpoint so restarts are fast.</li>
-<li>Taking over is the job of a <strong>Standby NameNode</strong>, in a
-High Availability setup. It stays in sync with the active NameNode and
-takes over when it fails.</li>
+<li>The <strong>Secondary NameNode</strong> is NOT a backup that takes over. Its job is housekeeping: it regularly merges the NameNode's change log into a fresh checkpoint so restarts are fast.</li>
+<li>Taking over is the job of a <strong>Standby NameNode</strong>, in a High Availability setup. It stays in sync with the active NameNode and takes over when it fails.</li>
 </ul>
-<p><strong>When the NameNode gets too big:</strong> on very large
-clusters, one NameNode can't hold all the metadata in memory.
-<strong>NameNode Federation</strong> splits the namespace across several
-NameNodes, each managing part of it.</p>
-<p><strong>Not all disk is HDFS.</strong> Each DataNode keeps some space
-for local use. If 3 DataNodes have 10 TB each and keep 1 TB local, the
-cluster has 27 TB of HDFS space, not 30 TB. And with 3 copies of
-everything, that's about 9 TB of actual data.</p>
-<h3 id="step-5-hdfs-vs-the-cloud-data-lake">Step 5: HDFS vs the cloud
-data lake</h3>
-<p><img src="https://krish8714.github.io/images/de-part1-three-ways.png"
-alt="The same 2 TB of loan history on one server, an HDFS cluster and a cloud data lake" /></p>
-<p>HDFS solved the one-server problem, but it has one big catch:
-<strong>storage and compute are tied together.</strong> The disks belong
-to the cluster's machines.</p>
+<p><strong>When the NameNode gets too big:</strong> on very large clusters, one NameNode can't hold all the metadata in memory. <strong>NameNode Federation</strong> splits the namespace across several NameNodes, each managing part of it.</p>
+<p><strong>Not all disk is HDFS.</strong> Each DataNode keeps some space for local use. If 3 DataNodes have 10 TB each and keep 1 TB local, the cluster has 27 TB of HDFS space, not 30 TB. And with 3 copies of everything, that's about 9 TB of actual data.</p>
+<h3 id="step-5-hdfs-vs-the-cloud-data-lake">Step 5: HDFS vs the cloud data lake</h3>
+<p><img alt="The same 2 TB of loan history on one server, an HDFS cluster and a cloud data lake" src="https://krish8714.github.io/images/de-part1-three-ways.png"/></p>
+<p>HDFS solved the one-server problem, but it has one big catch: <strong>storage and compute are tied together.</strong> The disks belong to the cluster's machines.</p>
 <ul>
-<li>Need more storage? You buy more machines, and pay for their CPUs
-too.</li>
-<li>Delete the cluster (which is exactly what you do with cloud clusters
-to save money) and the HDFS data goes with it.</li>
+<li>Need more storage? You buy more machines, and pay for their CPUs too.</li>
+<li>Delete the cluster (which is exactly what you do with cloud clusters to save money) and the HDFS data goes with it.</li>
 <li>A second cluster can't simply read the first cluster's data.</li>
 </ul>
-<p>Cloud data lakes fix this by <strong>separating storage from
-compute</strong>:</p>
+<p>Cloud data lakes fix this by <strong>separating storage from compute</strong>:</p>
 <ul>
-<li><strong>Azure: ADLS Gen2</strong> (Azure Data Lake Storage
-Gen2)</li>
+<li><strong>Azure: ADLS Gen2</strong> (Azure Data Lake Storage Gen2)</li>
 <li><strong>AWS: Amazon S3</strong></li>
 </ul>
-<p>They're object storage: each file is an object with an ID, its
-content and metadata (who can access it, what kind of data it is). The
-storage lives on its own. A Databricks cluster starts, reads the data,
-writes results, and shuts down. You pay for storage all the time, but
-for compute only while the job runs. And any number of clusters can read
-the same files.</p>
-<table>
-<thead>
-<tr class="header">
-<th></th>
-<th>HDFS</th>
-<th>ADLS Gen2 / Amazon S3</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Type</td>
-<td>Distributed file system, data stored as blocks</td>
-<td>Object storage: ID, content and metadata</td>
-</tr>
-<tr class="even">
-<td>Cluster deleted</td>
-<td>Data goes with it</td>
-<td>Data stays in the lake</td>
-</tr>
-<tr class="odd">
-<td>Storage and compute</td>
-<td>Tied together</td>
-<td>Separate: pay for each on its own</td>
-</tr>
-<tr class="even">
-<td>Who can read it</td>
-<td>Only that cluster</td>
-<td>Any number of clusters</td>
-</tr>
-</tbody>
-</table>
-<p>The ideas from HDFS don't disappear in the cloud, though. Spark still
-splits files into pieces and reads them in parallel, and the cloud
-service still keeps copies for you. That's why HDFS is still worth
-learning, and still asked about in interviews.</p>
+<p>They're object storage: each file is an object with an ID, its content and metadata (who can access it, what kind of data it is). The storage lives on its own. A Databricks cluster starts, reads the data, writes results, and shuts down. You pay for storage all the time, but for compute only while the job runs. And any number of clusters can read the same files.</p>
+<ul><li><strong>Type</strong> — HDFS: Distributed file system, data stored as blocks; ADLS Gen2 / Amazon S3: Object storage: ID, content and metadata</li><li><strong>Cluster deleted</strong> — HDFS: Data goes with it; ADLS Gen2 / Amazon S3: Data stays in the lake</li><li><strong>Storage and compute</strong> — HDFS: Tied together; ADLS Gen2 / Amazon S3: Separate: pay for each on its own</li><li><strong>Who can read it</strong> — HDFS: Only that cluster; ADLS Gen2 / Amazon S3: Any number of clusters</li></ul>
+<p>The ideas from HDFS don't disappear in the cloud, though. Spark still splits files into pieces and reads them in parallel, and the cloud service still keeps copies for you. That's why HDFS is still worth learning, and still asked about in interviews.</p>
 <h3 id="where-dynamics-365-fits">Where Dynamics 365 fits</h3>
-<p>Back to the risk team's request. Here's how the bank would actually
-answer it:</p>
+<p>Back to the risk team's request. Here's how the bank would actually answer it:</p>
 <ol type="1">
-<li><strong>Azure Synapse Link for Dataverse</strong> continuously
-exports the loan, customer and repayment tables from Dataverse into
-<strong>ADLS Gen2</strong>.</li>
-<li>A <strong>Databricks</strong> (Spark) job reads 10 years of files in
-parallel, joins them and calculates missed EMIs by branch.</li>
-<li>The result lands back in the lake, ready for <strong>Power
-BI</strong>.</li>
-<li>Dataverse stays fast for the loan officers, because the heavy
-reading never touches it.</li>
+<li><strong>Azure Synapse Link for Dataverse</strong> continuously exports the loan, customer and repayment tables from Dataverse into <strong>ADLS Gen2</strong>.</li>
+<li>A <strong>Databricks</strong> (Spark) job reads 10 years of files in parallel, joins them and calculates missed EMIs by branch.</li>
+<li>The result lands back in the lake, ready for <strong>Power BI</strong>.</li>
+<li>Dataverse stays fast for the loan officers, because the heavy reading never touches it.</li>
 </ol>
-<p>The bridge from CRM to the lakehouse already exists. Dataverse does
-what it's good at, one loan at a time, and the lake does what it's good
-at, all loans at once.</p>
+<p>The bridge from CRM to the lakehouse already exists. Dataverse does what it's good at, one loan at a time, and the lake does what it's good at, all loans at once.</p>
 <h3 id="set-up-your-lab">Set up your lab</h3>
-<p>You need any Hadoop environment: a cloud practice lab, or a
-single-node Hadoop setup in Docker on your laptop. Log in to the gateway
-node (the machine that connects you to the cluster) and open a
-terminal.</p>
+<p>You need any Hadoop environment: a cloud practice lab, or a single-node Hadoop setup in Docker on your laptop. Log in to the gateway node (the machine that connects you to the cluster) and open a terminal.</p>
 <p>Two home folders to remember:</p>
 <ul>
-<li><strong>Local (Linux):</strong>
-<code>/home/&lt;username&gt;</code></li>
+<li><strong>Local (Linux):</strong> <code>/home/&lt;username&gt;</code></li>
 <li><strong>HDFS:</strong> <code>/user/&lt;username&gt;</code></li>
 </ul>
 <h4 id="part-a-linux-basics">Part A: Linux basics</h4>
-<div class="sourceCode" id="cb1"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">pwd</span>                         <span class="co"># where am I?</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> loanlab <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> loanlab</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">vi</span> loans.txt                <span class="co"># add a few lines, e.g. L001,Hyderabad,EMI_MISSED</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> loans.txt               <span class="co"># show the file</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">ls</span> <span class="at">-ltr</span>                     <span class="co"># long list: permissions, owner, size, date</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">head</span> loans.txt              <span class="co"># first 10 lines</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">tail</span> loans.txt              <span class="co"># last 10 lines</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> MISSED loans.txt       <span class="co"># lines containing MISSED</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> loans.txt loans_copy.txt</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">mv</span> loans_copy.txt old_loans.txt</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="fu">du</span> <span class="at">-sh</span> .                    <span class="co"># disk space used here</span></span></code></pre></div>
+<pre><code>pwd                         # where am I?
+mkdir loanlab &amp;&amp; cd loanlab
+vi loans.txt                # add a few lines, e.g. L001,Hyderabad,EMI_MISSED
+cat loans.txt               # show the file
+ls -ltr                     # long list: permissions, owner, size, date
+head loans.txt              # first 10 lines
+tail loans.txt              # last 10 lines
+grep MISSED loans.txt       # lines containing MISSED
+cp loans.txt loans_copy.txt
+mv loans_copy.txt old_loans.txt
+du -sh .                    # disk space used here</code></pre>
 <h4 id="part-b-hdfs-commands">Part B: HDFS commands</h4>
-<p>HDFS commands look like Linux commands with <code>hadoop fs</code>
-(or <code>hdfs dfs</code>) in front.</p>
-<div class="sourceCode" id="cb2"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-ls</span> /                                         <span class="co"># root of HDFS</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-mkdir</span> <span class="at">-p</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw        <span class="co"># nested folders in one go</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-put</span> loans.txt /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw   <span class="co"># local to HDFS</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-copyFromLocal</span> old_loans.txt /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-ls</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-cat</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw/loans.txt</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-cp</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw/loans.txt /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/backup.txt</span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-mv</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/backup.txt /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw/</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-get</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw/loans.txt ./from_hdfs.txt   <span class="co"># HDFS to local</span></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-copyToLocal</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw/old_loans.txt .</span></code></pre></div>
-<h4 id="part-c-see-the-blocks-for-yourself">Part C: See the blocks for
-yourself</h4>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">hdfs</span> fsck /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw/loans.txt <span class="at">-files</span> <span class="at">-blocks</span> <span class="at">-locations</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">hadoop</span> fs <span class="at">-du</span> <span class="at">-h</span> /user/<span class="op">&lt;</span>username<span class="op">&gt;</span>/loanlab/raw</span></code></pre></div>
-<p><code>fsck</code> shows how many blocks your file has, how many
-copies of each, and which DataNodes hold them. Upload a bigger file (a
-few hundred MB) and run it again: you'll see one entry per 128 MB
-block.</p>
-<h3 id="break-it-on-purpose-four-traps">Break it on purpose: four
-traps</h3>
-<p><strong>1. Mixing up local and HDFS paths.</strong> <code>put</code>
-and <code>copyFromLocal</code> go from local to HDFS. <code>get</code>
-and <code>copyToLocal</code> go from HDFS to local. Run <code>put</code>
-with an HDFS path as the source and you'll get "No such file or
-directory", because it's looking on your local disk.</p>
-<p><strong>2. Expecting HDFS to see local files.</strong>
-<code>ls</code> on the gateway node and <code>hadoop fs -ls</code> show
-two different worlds. A file you created with <code>vi</code> doesn't
-exist in HDFS until you <code>put</code> it there.</p>
-<p><strong>3. Forgetting <code>-p</code> on mkdir.</strong>
-<code>hadoop fs -mkdir /user/&lt;username&gt;/a/b</code> fails if
-<code>a</code> doesn't exist yet. <code>-p</code> creates every missing
-folder on the way.</p>
-<p><strong>4. Using <code>chmod 777</code> to fix a permission
-error.</strong> It works, by giving everyone full access. Fine in a lab,
-a security finding in production.</p>
-<h3 id="day-2-what-goes-wrong-after-go-live">Day 2: what goes wrong
-after go-live</h3>
-<h4
-id="1-the-cluster-has-plenty-of-disk-but-the-namenode-is-out-of-memory">1.
-"The cluster has plenty of disk, but the NameNode is out of memory"</h4>
-<p><strong>What's happening:</strong> someone loaded millions of tiny
-files, such as one small JSON file per loan event. Every file, folder
-and block takes memory in the NameNode (roughly 150 bytes each), no
-matter how small the file is. Millions of 2 KB files can exhaust the
-NameNode while the disks are nearly empty. This is the
-<strong>small-files problem</strong>.</p>
-<p><strong>How to handle it:</strong> combine small files into bigger
-ones before or after landing them, and design pipelines to write fewer,
-larger files. In the cloud, the same problem shows up as slow Spark
-jobs, which is why table formats like Delta Lake have commands to
-compact files.</p>
-<h4
-id="2-we-deleted-the-cluster-over-the-weekend-and-the-data-is-gone">2.
-"We deleted the cluster over the weekend and the data is gone"</h4>
-<p><strong>What's happening:</strong> the team used HDFS on a cloud
-cluster as if it were permanent storage. HDFS lives on the cluster's own
-disks, so deleting the cluster deleted the data.</p>
-<p><strong>How to handle it:</strong> keep the real data in ADLS Gen2 or
-S3, and use the cluster's HDFS only for temporary work.</p>
-<h4 id="3-one-datanode-is-full-the-others-are-half-empty">3. "One
-DataNode is full, the others are half empty"</h4>
-<p><strong>What's happening:</strong> new DataNodes were added, but
-existing blocks stay where they were. Over time the old nodes fill up
-while the new ones sit empty.</p>
-<p><strong>How to handle it:</strong> run the HDFS
-<strong>balancer</strong>, which moves blocks between DataNodes until
-disk use is even.</p>
-<h4 id="4-a-datanode-died-and-now-we-have-under-replicated-blocks">4. "A
-DataNode died, and now we have under-replicated blocks"</h4>
-<p><strong>What's happening:</strong> some blocks have only 2 copies
-until HDFS makes new ones. This is normal for a short while after a
-failure.</p>
-<p><strong>How to handle it:</strong> check with
-<code>hdfs fsck /</code>. If the count doesn't go down, find out why
-HDFS can't place new copies (often: not enough DataNodes or disk space
-left).</p>
-<h3 id="using-ai-with-hdfs-and-data-lakes">Using AI with HDFS and data
-lakes</h3>
+<p>HDFS commands look like Linux commands with <code>hadoop fs</code> (or <code>hdfs dfs</code>) in front.</p>
+<pre><code>hadoop fs -ls /                                         # root of HDFS
+hadoop fs -mkdir -p /user/&lt;username&gt;/loanlab/raw        # nested folders in one go
+hadoop fs -put loans.txt /user/&lt;username&gt;/loanlab/raw   # local to HDFS
+hadoop fs -copyFromLocal old_loans.txt /user/&lt;username&gt;/loanlab/raw
+hadoop fs -ls /user/&lt;username&gt;/loanlab/raw
+hadoop fs -cat /user/&lt;username&gt;/loanlab/raw/loans.txt
+hadoop fs -cp /user/&lt;username&gt;/loanlab/raw/loans.txt /user/&lt;username&gt;/loanlab/backup.txt
+hadoop fs -mv /user/&lt;username&gt;/loanlab/backup.txt /user/&lt;username&gt;/loanlab/raw/
+hadoop fs -get /user/&lt;username&gt;/loanlab/raw/loans.txt ./from_hdfs.txt   # HDFS to local
+hadoop fs -copyToLocal /user/&lt;username&gt;/loanlab/raw/old_loans.txt .</code></pre>
+<h4 id="part-c-see-the-blocks-for-yourself">Part C: See the blocks for yourself</h4>
+<pre><code>hdfs fsck /user/&lt;username&gt;/loanlab/raw/loans.txt -files -blocks -locations
+hadoop fs -du -h /user/&lt;username&gt;/loanlab/raw</code></pre>
+<p><code>fsck</code> shows how many blocks your file has, how many copies of each, and which DataNodes hold them. Upload a bigger file (a few hundred MB) and run it again: you'll see one entry per 128 MB block.</p>
+<h3 id="break-it-on-purpose-four-traps">Break it on purpose: four traps</h3>
+<p><strong>1. Mixing up local and HDFS paths.</strong> <code>put</code> and <code>copyFromLocal</code> go from local to HDFS. <code>get</code> and <code>copyToLocal</code> go from HDFS to local. Run <code>put</code> with an HDFS path as the source and you'll get "No such file or directory", because it's looking on your local disk.</p>
+<p><strong>2. Expecting HDFS to see local files.</strong> <code>ls</code> on the gateway node and <code>hadoop fs -ls</code> show two different worlds. A file you created with <code>vi</code> doesn't exist in HDFS until you <code>put</code> it there.</p>
+<p><strong>3. Forgetting <code>-p</code> on mkdir.</strong> <code>hadoop fs -mkdir /user/&lt;username&gt;/a/b</code> fails if <code>a</code> doesn't exist yet. <code>-p</code> creates every missing folder on the way.</p>
+<p><strong>4. Using <code>chmod 777</code> to fix a permission error.</strong> It works, by giving everyone full access. Fine in a lab, a security finding in production.</p>
+<h3 id="day-2-what-goes-wrong-after-go-live">Day 2: what goes wrong after go-live</h3>
+<h4 id="1-the-cluster-has-plenty-of-disk-but-the-namenode-is-out-of-memory">1. "The cluster has plenty of disk, but the NameNode is out of memory"</h4>
+<p><strong>What's happening:</strong> someone loaded millions of tiny files, such as one small JSON file per loan event. Every file, folder and block takes memory in the NameNode (roughly 150 bytes each), no matter how small the file is. Millions of 2 KB files can exhaust the NameNode while the disks are nearly empty. This is the <strong>small-files problem</strong>.</p>
+<p><strong>How to handle it:</strong> combine small files into bigger ones before or after landing them, and design pipelines to write fewer, larger files. In the cloud, the same problem shows up as slow Spark jobs, which is why table formats like Delta Lake have commands to compact files.</p>
+<h4 id="2-we-deleted-the-cluster-over-the-weekend-and-the-data-is-gone">2. "We deleted the cluster over the weekend and the data is gone"</h4>
+<p><strong>What's happening:</strong> the team used HDFS on a cloud cluster as if it were permanent storage. HDFS lives on the cluster's own disks, so deleting the cluster deleted the data.</p>
+<p><strong>How to handle it:</strong> keep the real data in ADLS Gen2 or S3, and use the cluster's HDFS only for temporary work.</p>
+<h4 id="3-one-datanode-is-full-the-others-are-half-empty">3. "One DataNode is full, the others are half empty"</h4>
+<p><strong>What's happening:</strong> new DataNodes were added, but existing blocks stay where they were. Over time the old nodes fill up while the new ones sit empty.</p>
+<p><strong>How to handle it:</strong> run the HDFS <strong>balancer</strong>, which moves blocks between DataNodes until disk use is even.</p>
+<h4 id="4-a-datanode-died-and-now-we-have-under-replicated-blocks">4. "A DataNode died, and now we have under-replicated blocks"</h4>
+<p><strong>What's happening:</strong> some blocks have only 2 copies until HDFS makes new ones. This is normal for a short while after a failure.</p>
+<p><strong>How to handle it:</strong> check with <code>hdfs fsck /</code>. If the count doesn't go down, find out why HDFS can't place new copies (often: not enough DataNodes or disk space left).</p>
+<h3 id="using-ai-with-hdfs-and-data-lakes">Using AI with HDFS and data lakes</h3>
 <h4 id="where-it-helps">Where it helps</h4>
 <ul>
-<li>Explaining a concept with your own example: "Explain HDFS blocks
-using a loan repayments file."</li>
-<li>Translating a CRM idea into the data engineering one, and back
-again.</li>
+<li>Explaining a concept with your own example: "Explain HDFS blocks using a loan repayments file."</li>
+<li>Translating a CRM idea into the data engineering one, and back again.</li>
 <li>Writing and explaining commands you haven't used before.</li>
 <li>Turning your notes into interview questions to practise with.</li>
 </ul>
 <h4 id="prompts-that-work">Prompts that work</h4>
 <ul>
-<li>"I'm a Dynamics 365 developer. Explain how HDFS stores and reads a
-500 MB file, step by step, using Dataverse terms where they fit."</li>
-<li>"Give me 5 interview questions on HDFS fault tolerance, with model
-answers. Then check my answers."</li>
-<li>"What's the difference between the Secondary NameNode and a Standby
-NameNode? Answer in 3 sentences."</li>
+<li>"I'm a Dynamics 365 developer. Explain how HDFS stores and reads a 500 MB file, step by step, using Dataverse terms where they fit."</li>
+<li>"Give me 5 interview questions on HDFS fault tolerance, with model answers. Then check my answers."</li>
+<li>"What's the difference between the Secondary NameNode and a Standby NameNode? Answer in 3 sentences."</li>
 </ul>
 <h4 id="where-ai-goes-wrong-here">Where AI goes wrong here</h4>
 <ul>
-<li><strong>The Secondary NameNode myth.</strong> Many AI answers repeat
-that it "takes over when the NameNode fails". It doesn't. Always check
-against the Hadoop documentation.</li>
-<li><strong>Old defaults.</strong> Older answers say the default block
-size is 64 MB. That was Hadoop 1. It's 128 MB now.</li>
-<li><strong>"HDFS data is lost when the cluster restarts."</strong>
-Restarting doesn't delete data. Deleting the cluster does. Precise
-wording matters in interviews.</li>
+<li><strong>The Secondary NameNode myth.</strong> Many AI answers repeat that it "takes over when the NameNode fails". It doesn't. Always check against the Hadoop documentation.</li>
+<li><strong>Old defaults.</strong> Older answers say the default block size is 64 MB. That was Hadoop 1. It's 128 MB now.</li>
+<li><strong>"HDFS data is lost when the cluster restarts."</strong> Restarting doesn't delete data. Deleting the cluster does. Precise wording matters in interviews.</li>
 </ul>
-<p>Use AI to explain and to quiz you. Check every number and every
-"always" against the documentation.</p>
+<p>Use AI to explain and to quiz you. Check every number and every "always" against the documentation.</p>
 <h3 id="checklist">Checklist</h3>
-<ul class="task-list">
-<li><label><input type="checkbox" />I can explain scale up vs scale out
-with an example.</label></li>
-<li><label><input type="checkbox" />I can draw the NameNode, DataNodes
-and blocks for a 500 MB file.</label></li>
-<li><label><input type="checkbox" />I can explain why 128 MB is the
-default block size.</label></li>
-<li><label><input type="checkbox" />I know what happens when a DataNode
-dies, and when the NameNode dies.</label></li>
-<li><label><input type="checkbox" />I can say the difference between the
-Secondary and Standby NameNode in one sentence.</label></li>
-<li><label><input type="checkbox" />I can explain why teams use ADLS
-Gen2 or S3 instead of HDFS.</label></li>
-<li><label><input type="checkbox" />I've run <code>put</code>,
-<code>get</code> and <code>fsck</code> myself.</label></li>
+<ul>
+<li>☐ I can explain scale up vs scale out with an example.</li>
+<li>☐ I can draw the NameNode, DataNodes and blocks for a 500 MB file.</li>
+<li>☐ I can explain why 128 MB is the default block size.</li>
+<li>☐ I know what happens when a DataNode dies, and when the NameNode dies.</li>
+<li>☐ I can say the difference between the Secondary and Standby NameNode in one sentence.</li>
+<li>☐ I can explain why teams use ADLS Gen2 or S3 instead of HDFS.</li>
+<li>☐ I've run <code>put</code>, <code>get</code> and <code>fsck</code> myself.</li>
 </ul>
 <h3 id="interview-questions">Interview questions</h3>
-<p><strong>1. Explain HDFS architecture in two minutes.</strong> A
-master-worker design. The NameNode holds the metadata: which blocks make
-up each file and which DataNodes hold them. DataNodes hold the blocks.
-Files are split into 128 MB blocks, and each block is replicated, 3
-copies by default, across DataNodes and racks. A client asks the
-NameNode for block locations, then reads directly from the
-DataNodes.</p>
-<p><strong>2. A 1 GB file is stored with default settings. How many
-blocks, and how much raw disk does it use?</strong> 1,024 MB / 128 MB =
-8 blocks. With a replication factor of 3, that's 24 block copies, about
-3 GB of raw disk.</p>
-<p><strong>3. Why is the default block size 128 MB? What happens if you
-change it?</strong> It balances parallelism against NameNode memory.
-Smaller blocks give more parallel tasks but many more metadata entries.
-Larger blocks lighten the NameNode but reduce parallelism.</p>
-<p><strong>4. What's the difference between the Secondary NameNode and a
-Standby NameNode?</strong> The Secondary NameNode only checkpoints: it
-merges the edit log into the file system image so restarts are fast. A
-Standby NameNode, in a High Availability setup, stays in sync and takes
-over when the active NameNode fails.</p>
-<p><strong>5. Why do most teams use ADLS Gen2 or S3 instead of HDFS
-today?</strong> They separate storage from compute. Data survives when
-clusters are deleted, you pay for compute only while jobs run, and many
-clusters can read the same data.</p>
-<p><strong>Architect follow-up:</strong> "When would you still choose
-HDFS?" On-premises, in regulated environments with an existing Hadoop
-investment, or where data must stay in your own data centre.</p>
+<p><strong>1. Explain HDFS architecture in two minutes.</strong> A master-worker design. The NameNode holds the metadata: which blocks make up each file and which DataNodes hold them. DataNodes hold the blocks. Files are split into 128 MB blocks, and each block is replicated, 3 copies by default, across DataNodes and racks. A client asks the NameNode for block locations, then reads directly from the DataNodes.</p>
+<p><strong>2. A 1 GB file is stored with default settings. How many blocks, and how much raw disk does it use?</strong> 1,024 MB / 128 MB = 8 blocks. With a replication factor of 3, that's 24 block copies, about 3 GB of raw disk.</p>
+<p><strong>3. Why is the default block size 128 MB? What happens if you change it?</strong> It balances parallelism against NameNode memory. Smaller blocks give more parallel tasks but many more metadata entries. Larger blocks lighten the NameNode but reduce parallelism.</p>
+<p><strong>4. What's the difference between the Secondary NameNode and a Standby NameNode?</strong> The Secondary NameNode only checkpoints: it merges the edit log into the file system image so restarts are fast. A Standby NameNode, in a High Availability setup, stays in sync and takes over when the active NameNode fails.</p>
+<p><strong>5. Why do most teams use ADLS Gen2 or S3 instead of HDFS today?</strong> They separate storage from compute. Data survives when clusters are deleted, you pay for compute only while jobs run, and many clusters can read the same data.</p>
+<p><strong>Architect follow-up:</strong> "When would you still choose HDFS?" On-premises, in regulated environments with an existing Hadoop investment, or where data must stay in your own data centre.</p>
 <h3 id="simple-rule-to-remember">Simple rule to remember</h3>
-<p><strong>Split the data. Copy it. Send the code to where it
-lives.</strong></p>
+<p><strong>Split the data. Copy it. Send the code to where it lives.</strong></p>
 <h3 id="next-in-the-series">Next in the series</h3>
-<p>Part 2: processing data across many machines. We'll take the risk
-team's report and see how MapReduce, and then Spark, read thousands of
-blocks in parallel, and why "send the code to the data" is the idea that
-makes it fast.</p>
-
+<p>Part 2: processing data across many machines. We'll take the risk team's report and see how MapReduce, and then Spark, read thousands of blocks in parallel, and why "send the code to the data" is the idea that makes it fast.</p>
 <hr/><p><em>Originally published on my blog, with the full series: <a href="https://krish8714.github.io/posts/data-engineering-for-crm/01-one-server-hdfs-data-lake/">krish8714.github.io</a></em></p></body></html>
