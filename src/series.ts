@@ -89,6 +89,14 @@ export const SERIES: Series[] = [
     ],
   },
   {
+    slug: 'data-engineering-for-crm',
+    short: 'Data Engineering',
+    title: 'Data Engineering for CRM People',
+    tagline: 'Dataverse handles one record at a time. The lake handles ten years at once.',
+    description: 'Data engineering explained for Dynamics 365 and Power Platform people, one idea at a time: distributed storage and processing, Spark, Databricks and Delta Lake, Azure Data Factory, and getting Dataverse data into the lakehouse.',
+    plannedParts: 12,
+  },
+  {
     slug: 'ai-agents-dataverse',
     short: 'AI Agents',
     title: 'AI Agents on Dataverse, Built for Production',
