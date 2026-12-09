@@ -6,6 +6,8 @@ import { SERIES, url } from '../series';
 const posts = await getCollection('posts');
 const count = (s: string) => posts.filter(p => p.data.series === s).length;
 const V = import.meta.env.HERO_VARIANT || 'photo';
+const WORDS = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve'];
+const seriesCount = WORDS[SERIES.length] ?? String(SERIES.length);
 const latest = [...posts].sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf() || b.data.part - a.data.part).slice(0, 3);
 ---
 <Base>
@@ -26,7 +28,7 @@ const latest = [...posts].sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDa
 
   <section class="section wrap" id="series">
     <p class="eyebrow">Pick a series</p>
-    <h2>Six series, from beginner to architect</h2>
+    <h2>{seriesCount} series, from beginner to architect</h2>
     <div class="tiles">
       {SERIES.map(s => (
         <a class="tile" href={url(`/series/${s.slug}/`)}>
