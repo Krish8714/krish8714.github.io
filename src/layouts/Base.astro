@@ -35,11 +35,11 @@ const is = (p: string) => path.startsWith(url(p)) ? 'page' : undefined;
 <body>
   <header class="site-header">
     <div class="wrap">
-      <a class="brand" href={url('/')}><img class="brand-mark" src={url('/mark.svg')} alt="" width="36" height="36" /><span class="brand-text"><span class="bt-line"><b>DATRIS</b> <span>LABS</span></span><small>by Karthik Ithakota</small></span></a>
+      <a class="brand" href={url('/')}><img class="brand-mark" src={url('/mark.svg')} alt="" width="36" height="36" /><span class="brand-text"><span class="bt-line"><b>DATRIS</b> <span>LABS</span></span><small>Innovation meets people</small></span></a>
       <nav class="nav" aria-label="Main">
         <a href={url('/series/')} aria-current={is('/series')}>Series</a>
         <a href={url('/playground/')} aria-current={is('/playground')}>Playground</a>
-        <a href={url('/training/')} aria-current={is('/training')}>Training</a>
+        <a href="https://datris.tech/training.html">Training</a>
         <a href={url('/mentoring/')} aria-current={is('/mentoring')}>Mentoring</a>
         <a href={url('/about/')} aria-current={is('/about')}>About</a>
         <a href={url('/contact/')} aria-current={is('/contact')}>Contact</a>
@@ -49,7 +49,7 @@ const is = (p: string) => path.startsWith(url(p)) ? 'page' : undefined;
   <main><slot /></main>
   <footer class="site-footer">
     <div class="wrap">
-      <span>© {new Date().getFullYear()} {site.brand} · {site.name}. Written from real Dynamics 365 projects.</span>
+      <span>© {new Date().getFullYear()} {site.brand}, the training arm of <a href="https://datris.tech/">DATRIS Tech</a> · {site.name}. Written from real Dynamics 365 projects.</span>
       <span><a href={site.linkedin} rel="me">LinkedIn</a> · <a href={url('/rss.xml')}>RSS</a> · <a href={`mailto:${site.email}`}>Email</a></span>
     </div>
   </footer>

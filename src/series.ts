@@ -111,7 +111,7 @@ export const site = {
   name: 'Karthik Ithakota',
   brand: 'DATRIS Labs',
   title: 'DATRIS Labs · Dynamics 365, Power Platform & Azure by Karthik Ithakota',
-  description: 'Production-grade guides on Dynamics 365, Dataverse, Power Platform and Azure integration, from a Solution Architect (PL-600, PL-400).',
+  description: 'Production-grade guides on Dynamics 365, Dataverse, Power Platform, Azure integration and AI agents, from DATRIS Labs, the training arm of DATRIS Tech.',
   linkedin: 'https://www.linkedin.com/in/karthik-ithakota-5a1188149/',
   email: 'datrislabs@gmail.com',
   // GoatCounter site code (the part before .goatcounter.com). Leave empty to disable visitor counting.
