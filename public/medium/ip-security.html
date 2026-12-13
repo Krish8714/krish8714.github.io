@@ -1,0 +1,780 @@
+<!doctype html><html><head><meta name="robots" content="noindex"><meta charset="utf-8"><title>Dynamics 365 Security: Concepts and 60 Interview Questions, Core to Expert</title></head><body><h1>Dynamics 365 Security: Concepts and 60 Interview Questions, Core to Expert</h1>
+<p><em>Part of Dynamics 365 Interview Prep: From Basics to Architect.
+This part works differently from the others: first the concepts,
+explained from zero, then 60 interview questions in three levels.
+Freshers can stop after Core. Leads and architects should read all
+three.</em></p>
+<h3 id="why-security-decides-interviews">Why security decides
+interviews</h3>
+<p>Security questions look easy. "What's a business unit?" Everyone has
+an answer.</p>
+<p>Then the follow-ups start:</p>
+<blockquote>
+<p>"So the regional manager needs five branches but not the sixth. How?"
+"The loan officer can see the loan but can't attach a document. Why?"
+"Your integration runs as which user? What can it see?"</p>
+</blockquote>
+<p>Security is where interviewers find out whether you've
+<strong>designed</strong> it or only <strong>clicked</strong> it. And on
+real projects, it's the first thing that breaks on go-live day: "it
+works for me" is always said by an admin.</p>
+<p>We'll use the same lending bank as the rest of my series: <strong>400
+branches</strong>, loan officers, branch managers, regional managers, an
+underwriting team, a call centre, and integrations with a credit bureau
+and the core banking system.</p>
+<h3 id="part-1-the-concepts-from-zero">Part 1: The concepts, from
+zero</h3>
+<h4 id="1-the-big-picture-four-questions-dataverse-asks">1. The big
+picture: four questions Dataverse asks</h4>
+<p>Every time someone opens, saves or deletes a record, Dataverse
+asks:</p>
+<ol type="1">
+<li><strong>Who are you?</strong> A user, a team member, or an
+application (integration).</li>
+<li><strong>What are you allowed to do on this table?</strong> Your
+<strong>security roles</strong> answer this: create, read, write, delete
+and so on.</li>
+<li><strong>How far does that permission reach?</strong> Only your own
+records? Your branch? Everything? This is the <strong>access
+level</strong>.</li>
+<li><strong>Is there any extra access for this one record?</strong>
+Through a <strong>team</strong>, <strong>sharing</strong>, or the
+<strong>manager hierarchy</strong>.</li>
+</ol>
+<p>Then one more check on top: <strong>can you see this particular
+column?</strong> That's <strong>column security</strong>.</p>
+<p>Think of a bank building:</p>
+<ul>
+<li>Your <strong>ID badge</strong> says who you are.</li>
+<li>Your <strong>job role</strong> decides which kinds of rooms you can
+enter (loan files, cash vault, HR files).</li>
+<li>Your <strong>floor access</strong> decides how far: just your desk,
+your branch, or every branch.</li>
+<li>A <strong>visitor pass</strong> gives one person access to one room
+for a reason (sharing).</li>
+<li>Some drawers stay locked even inside a room you can enter (column
+security).</li>
+</ul>
+<h4 id="2-business-units-the-boundary-for-how-far">2. Business units:
+the boundary for "how far"</h4>
+<p>A <strong>business unit (BU)</strong> is a container for users and
+records. Every environment has one <strong>root business unit</strong>,
+and you can create child BUs under it.</p>
+<p>At the bank:</p>
+<pre><code>Bank (root BU)
+├── South Region
+│   ├── Hyderabad branches
+│   └── Chennai branches
+└── North Region
+    ├── Delhi branches
+    └── Jaipur branches</code></pre>
+<p>Rules worth knowing:</p>
+<ul>
+<li><strong>Every user belongs to exactly one BU.</strong></li>
+<li><strong>Every record owned by a user or team also belongs to a
+BU</strong> (the "owning business unit").</li>
+<li>Each BU automatically gets a <strong>default team</strong>
+containing its users.</li>
+</ul>
+<p>The most important idea: <strong>a business unit is a security
+boundary, not an org chart.</strong> Create BUs only where data must be
+separated. If everyone in two departments can see each other's data,
+they don't need separate BUs.</p>
+<h4 id="3-security-roles-and-privileges-what-can-you-do">3. Security
+roles and privileges: "what can you do?"</h4>
+<p>A <strong>security role</strong> is a list of permissions, table by
+table. For each table there are eight <strong>privileges</strong>:</p>
+<ul><li><strong>Create</strong> — Means: Make new rows; At the bank: Create a loan application</li><li><strong>Read</strong> — Means: See rows; At the bank: Open a loan</li><li><strong>Write</strong> — Means: Change rows; At the bank: Update the amount</li><li><strong>Delete</strong> — Means: Remove rows; At the bank: Delete a draft application</li><li><strong>Append</strong> — Means: Attach <em>this</em> row to another row; At the bank: Attach a document to a loan</li><li><strong>Append To</strong> — Means: Let other rows be attached <em>to this</em>; At the bank: The loan accepts the document</li><li><strong>Assign</strong> — Means: Give the row to another owner; At the bank: Move a loan to another officer</li><li><strong>Share</strong> — Means: Give someone else access to one row; At the bank: Let an underwriter see one loan</li></ul>
+<p><strong>Append and Append To</strong> confuse almost everyone, so
+here's the easy way:</p>
+<ul>
+<li><strong>Append = "I can be attached."</strong> It goes on the child
+(the note, the document, the loan when you set its Branch).</li>
+<li><strong>Append To = "things can be attached to me."</strong> It goes
+on the parent (the loan receiving the note, the branch receiving the
+loan).</li>
+</ul>
+<p><img src="https://krish8714.github.io/images/ip-security-append.png"
+alt="Append vs Append To: a note needs Append to be attached to a loan, and the loan needs Append To. Setting a loan&#39;s Branch lookup needs Append on the loan and Append To on Branch" /></p>
+<p><strong>Roles add up.</strong> If a user has two roles, they get the
+combination of both. Nothing is ever subtracted: there's no "deny" in
+Dataverse security roles.</p>
+<p>A user with <strong>no security role</strong> can't use the app at
+all.</p>
+<h4 id="4-access-levels-how-far-does-it-reach">4. Access levels: "how
+far does it reach?"</h4>
+<p>Each privilege has a level. The circles you see in the role editor
+mean:</p>
+<ul><li><strong>None</strong> — Reaches: Nothing; At the bank: Call centre can't delete loans</li><li><strong>User</strong> — Reaches: Rows you own, plus rows shared with you or your teams; At the bank: A loan officer's own loans</li><li><strong>Business Unit</strong> — Reaches: All rows in your BU; At the bank: Branch manager sees the branch's loans</li><li><strong>Parent: Child Business Units</strong> — Reaches: Your BU and every BU below it; At the bank: Regional manager sees all branches in the region</li><li><strong>Organization</strong> — Reaches: Every row; At the bank: Head office risk team</li></ul>
+<p>A common pattern: <strong>Read at Business Unit level, Write at User
+level.</strong> The officer can see all branch loans but only change her
+own.</p>
+<p><img src="https://krish8714.github.io/images/ip-security-bu-levels.png"
+alt="How far Priya&#39;s access reaches at each level: User covers her own loans, Business Unit covers Hyderabad, Parent: Child covers her BU and below, Organization covers the whole bank" /></p>
+<h4 id="5-table-ownership-user-owned-vs-organization-owned">5. Table
+ownership: user-owned vs organization-owned</h4>
+<p>When a table is created, you choose:</p>
+<ul>
+<li><strong>User or team owned:</strong> each row has an Owner. All five
+access levels apply. Use for business data: loans, customers,
+cases.</li>
+<li><strong>Organization owned:</strong> no owner. Only
+<strong>None</strong> or <strong>Organization</strong> apply: you see
+all rows or none. Use for reference data: loan products, interest rate
+tables, branch list.</li>
+</ul>
+<p>This choice <strong>can't be changed later</strong>. Decide before
+you build.</p>
+<h4 id="6-teams-access-for-groups-of-people">6. Teams: access for groups
+of people</h4>
+<p>There are three kinds of teams, and they solve different
+problems.</p>
+<p><strong>Owner team</strong></p>
+<ul>
+<li>Can <strong>own records</strong> and have <strong>security
+roles</strong>.</li>
+<li>Use when a group, not a person, owns work. <em>Example: the
+"Underwriting Queue" team owns loans waiting for review, so any
+underwriter can pick them up.</em></li>
+</ul>
+<p><strong>Access team</strong></p>
+<ul>
+<li><strong>Can't own records</strong> and <strong>has no security
+roles</strong>.</li>
+<li>Gives a few people access to <strong>one specific record</strong>,
+with rights set by an <strong>access team template</strong>.</li>
+<li><em>Example: each big corporate loan has its own deal team
+(relationship manager, credit analyst, legal) who all need to edit that
+loan, and only that loan.</em></li>
+</ul>
+<p><strong>Microsoft Entra ID group team</strong></p>
+<ul>
+<li>Linked to a group in Microsoft Entra ID (formerly Azure AD).
+Membership comes from the group, so IT manages it in one place.</li>
+<li>Can work as an owner team or an access team.</li>
+<li><em>Example: when HR moves a user into the "South Region Managers"
+group, she gets the right Dataverse access automatically. When she
+leaves, she loses it.</em></li>
+</ul>
+<p>One setting matters on owner teams: <strong>member's privilege
+inheritance</strong>.</p>
+<ul>
+<li><strong>Team privileges only:</strong> members can use the team's
+role only for records the team owns.</li>
+<li><strong>Direct user (basic) access level and team
+privileges:</strong> members also get the team role's User-level
+privileges for their own records. This lets you give access entirely
+through teams, with no roles assigned to individual users.</li>
+</ul>
+<h4 id="7-sharing-a-visitor-pass-for-one-record">7. Sharing: a visitor
+pass for one record</h4>
+<p><strong>Sharing</strong> gives a user or team access to <strong>one
+record</strong>, with chosen rights (read, write, append and so on).</p>
+<p><em>Example: a branch manager shares one loan with a credit
+specialist from head office for a second opinion.</em></p>
+<p>Sharing is fine for exceptions. As a design, it's dangerous:</p>
+<ul>
+<li>Every share creates a row in a hidden table
+(<strong>PrincipalObjectAccess</strong>). Millions of shares make the
+whole system slower.</li>
+<li>Nobody can easily see who has access to what.</li>
+<li>Cascading relationships can share child records automatically,
+multiplying the rows.</li>
+</ul>
+<p><strong>Rule:</strong> if you share the same kind of record with the
+same kind of people every day, you need a team, a BU or the hierarchy,
+not sharing.</p>
+<h4 id="8-hierarchy-security-managers-see-their-peoples-work">8.
+Hierarchy security: managers see their people's work</h4>
+<p>Two models, both turned on in <strong>Hierarchy security</strong>
+settings:</p>
+<ul>
+<li><strong>Manager hierarchy:</strong> uses the
+<strong>Manager</strong> field on the user. A manager gets access to the
+records of the people who report to them.</li>
+<li><strong>Position hierarchy:</strong> uses <strong>positions</strong>
+you define (Loan Officer → Branch Manager → Regional Manager). Works
+<strong>across business units</strong>, regardless of who manages whom
+on paper.</li>
+</ul>
+<p>How much access:</p>
+<ul>
+<li>For <strong>direct reports</strong>, the manager can read and change
+their records (Read, Write, Append, Append To).</li>
+<li>For people <strong>further down</strong>, read-only.</li>
+<li>You can limit how many levels deep it goes.</li>
+<li>The manager still needs at least <strong>User-level</strong>
+privileges on that table in a role.</li>
+</ul>
+<p><em>Example: the Hyderabad branch manager sees and updates loans of
+his 12 officers, and can read loans of the trainees reporting to
+them.</em></p>
+<h4 id="9-column-security-locked-drawers-inside-the-room">9. Column
+security: locked drawers inside the room</h4>
+<p>Some data needs extra protection even from people who can see the
+record. At the bank: the <strong>PAN number</strong>, <strong>bank
+account number</strong> and <strong>salary</strong>.</p>
+<p><strong>Column security</strong> works like this:</p>
+<ol type="1">
+<li>Turn on <strong>column security</strong> for the column.</li>
+<li>Create a <strong>column security profile</strong> (for example "KYC
+Team").</li>
+<li>Give the profile <strong>Read</strong>, <strong>Create</strong>
+and/or <strong>Update</strong> on that column.</li>
+<li>Add users or teams to the profile.</li>
+</ol>
+<p>Everyone else sees the field empty or masked, <strong>in every
+channel</strong>: forms, views, Excel export, the Web API, search.</p>
+<p><strong>Hiding a field on the form is not security.</strong> The data
+is still in the API, Advanced Find, Excel export and any flow. Only
+column security protects it.</p>
+<p>System Administrators can always see secured columns.</p>
+<h4 id="10-who-are-integrations-and-automations-running-as">10. Who are
+integrations and automations running as?</h4>
+<p>Security doesn't only apply to people:</p>
+<ul>
+<li><strong>Plugins</strong> run as the <strong>calling user</strong> by
+default. That can be changed to a fixed user in the step registration.
+Code can also create a service as the <strong>SYSTEM</strong> user,
+which skips security completely: use it only when you must.</li>
+<li><strong>Power Automate cloud flows</strong> use the
+<strong>connection's user</strong>, usually the flow owner, not the
+person who triggered them.</li>
+<li><strong>Integrations</strong> (like the credit bureau Function)
+should use an <strong>application user</strong>: a non-human user linked
+to an app registration, with its own minimal security role.</li>
+<li><strong>Copilot Studio agents</strong> can act with the <strong>end
+user's identity</strong> or the <strong>maker's connection</strong>.
+Only the first one respects what the end user is allowed to see.</li>
+</ul>
+<p>This is where most real security holes come from: not the roles for
+people, but what the automation runs as.</p>
+<h4
+id="11-putting-it-together-how-dataverse-decides-can-she-see-this-loan">11.
+Putting it together: how Dataverse decides "can she see this loan?"</h4>
+<p>Access is granted if <strong>any</strong> of these is true:</p>
+<ol type="1">
+<li>Her roles' access level covers the loan's owner or BU.</li>
+<li>A team she belongs to owns it, or has a role that covers it.</li>
+<li>It's shared with her or one of her teams (including an access
+team).</li>
+<li>Hierarchy security gives her access through someone below her.</li>
+</ol>
+<p>Then <strong>column security</strong> decides which secured fields
+she can see on it.</p>
+<p><img src="https://krish8714.github.io/images/ip-security-decision.png"
+alt="How Dataverse decides access: roles, teams, sharing or hierarchy; any one is enough, then column security filters secured fields like PAN" /></p>
+<p><strong>Try it yourself:</strong> the <a
+href="https://krish8714.github.io/security-playground/">Security Playground</a> lets you change
+Priya's roles, teams and settings and watch exactly which loans she can
+see, edit or attach to, and why.</p>
+<p>Most environments also let you open a record and use <strong>Check
+access</strong> to see a specific user's access and where it comes from.
+That's the fastest way to answer "why can't she see this?"</p>
+<hr />
+<h3 id="part-2-60-interview-questions">Part 2: 60 interview
+questions</h3>
+<p>Each answer is short enough to say out loud in 30 seconds. The
+<strong>follow-up</strong> is what the interviewer usually asks next.
+The <strong>trap</strong> is the answer that sounds right and loses the
+round.</p>
+<h3 id="core-questions-120-freshers-and-functional-consultants">Core
+(questions 1–20): freshers and functional consultants</h3>
+<h4 id="1-how-does-security-work-in-dataverse-in-30-seconds">1. How does
+security work in Dataverse, in 30 seconds?</h4>
+<p><strong>Answer:</strong> Users get security roles, which say what
+they can do on each table, and how far: their own records, their
+business unit, their BU and below, or the whole organisation. On top of
+that, teams, sharing and hierarchy can give extra access, and column
+security protects sensitive fields.</p>
+<p><strong>Follow-up:</strong> "Where does a user's access usually come
+from on your project?" Name the real mechanism: roles through teams, BUs
+per region, and so on.</p>
+<h4 id="2-what-is-a-business-unit">2. What is a business unit?</h4>
+<p><strong>Answer:</strong> A container for users and records that acts
+as a security boundary. Every user belongs to one BU, and access levels
+like "Business Unit" or "Parent: Child BU" are measured from it.</p>
+<p><strong>Trap:</strong> "It's our company structure." A BU is for
+separating data, not copying the org chart.</p>
+<h4 id="3-what-is-a-security-role">3. What is a security role?</h4>
+<p><strong>Answer:</strong> A set of privileges per table (create, read,
+write, delete, append, append to, assign, share), each with an access
+level. Users and owner teams get roles.</p>
+<h4 id="4-name-the-privileges-on-a-table">4. Name the privileges on a
+table.</h4>
+<p><strong>Answer:</strong> Create, Read, Write, Delete, Append, Append
+To, Assign and Share.</p>
+<h4 id="5-name-the-access-levels">5. Name the access levels.</h4>
+<p><strong>Answer:</strong> None, User, Business Unit, Parent: Child
+Business Units, and Organization.</p>
+<p><strong>Follow-up:</strong> "What does User level actually include?"
+Records you own, plus records shared with you or owned by your
+teams.</p>
+<h4 id="6-whats-the-difference-between-append-and-append-to">6. What's
+the difference between Append and Append To?</h4>
+<p><strong>Answer:</strong> Append is on the record being attached (the
+child). Append To is on the record receiving it (the parent). To attach
+a note to a loan, you need Append on notes and Append To on loans.</p>
+<p><strong>Trap:</strong> mixing them up, or saying "Write covers it".
+It doesn't.</p>
+<h4
+id="7-a-user-has-two-roles-one-gives-read-at-user-level-the-other-at-organization-level-what-does-she-get">7.
+A user has two roles. One gives Read at User level, the other at
+Organization level. What does she get?</h4>
+<p><strong>Answer:</strong> Organization. Roles add up and the widest
+access wins. There's no deny.</p>
+<h4 id="8-what-happens-if-a-user-has-no-security-role">8. What happens
+if a user has no security role?</h4>
+<p><strong>Answer:</strong> She can't open the app or see any data, even
+if she's licensed and in the right BU.</p>
+<h4 id="9-user-owned-vs-organization-owned-tables">9. User-owned vs
+organization-owned tables?</h4>
+<p><strong>Answer:</strong> User-owned tables have an Owner and support
+all access levels. Organization-owned tables have no owner, so access is
+all or nothing. Use them for reference data like loan products.</p>
+<p><strong>Follow-up:</strong> "Can you change it later?" No. Decide
+when you create the table.</p>
+<h4 id="10-what-is-a-team-in-dataverse">10. What is a team in
+Dataverse?</h4>
+<p><strong>Answer:</strong> A group of users. Owner teams can own
+records and have roles. Access teams give access to specific records.
+Entra ID group teams take their members from a Microsoft Entra ID
+group.</p>
+<h4 id="11-whats-the-default-team">11. What's the default team?</h4>
+<p><strong>Answer:</strong> Every business unit automatically has a team
+with all its users. You can give it a role, but it's usually better to
+create your own teams so access is deliberate.</p>
+<h4 id="12-what-is-sharing">12. What is sharing?</h4>
+<p><strong>Answer:</strong> Giving a user or team access to one specific
+record, with chosen rights like read or write.</p>
+<p><strong>Follow-up:</strong> "Would you design a solution around
+sharing?" Only for exceptions. For everyday access, use teams, BUs or
+hierarchy.</p>
+<h4 id="13-what-is-column-security">13. What is column security?</h4>
+<p><strong>Answer:</strong> Protecting individual columns, like PAN or
+salary, so only users in a column security profile can read, create or
+update them.</p>
+<h4 id="14-if-i-hide-a-field-on-the-form-is-the-data-secure">14. If I
+hide a field on the form, is the data secure?</h4>
+<p><strong>Answer:</strong> No. It's still available through views,
+Advanced Find, Excel export, the Web API and flows. Only column security
+protects it.</p>
+<p><strong>Trap:</strong> "Yes, users can't see it." This answer alone
+can fail a security round.</p>
+<h4 id="15-whats-a-system-administrator-vs-a-system-customizer">15.
+What's a System Administrator vs a System Customizer?</h4>
+<p><strong>Answer:</strong> System Administrator has full access to all
+data and settings. System Customizer can customise the system (tables,
+forms, solutions), and has full access to customisation but limited
+access to other users' data.</p>
+<p><strong>Follow-up:</strong> "Who gets System Administrator on your
+project?" Very few people, never "to fix a permission error".</p>
+<h4 id="16-what-role-should-a-new-user-get-to-start-with">16. What role
+should a new user get to start with?</h4>
+<p><strong>Answer:</strong> <strong>Basic User</strong> (or your
+project's base role) gives the minimum to use the app, plus a role for
+their job. Build up from the minimum, don't start from admin and
+remove.</p>
+<h4 id="17-can-a-user-belong-to-more-than-one-business-unit">17. Can a
+user belong to more than one business unit?</h4>
+<p><strong>Answer:</strong> No, exactly one. But through teams in other
+BUs, or roles assigned in other BUs (in environments using modern
+business units), she can access data elsewhere.</p>
+<h4 id="18-what-does-the-assign-privilege-allow">18. What does the
+Assign privilege allow?</h4>
+<p><strong>Answer:</strong> Changing the owner of a record, for example
+moving a loan from one officer to another.</p>
+<p><strong>Follow-up:</strong> "What happens to child records?" It
+depends on the relationship's cascade settings: they can follow the
+parent or stay.</p>
+<h4 id="19-where-do-you-check-why-a-user-cant-see-a-record">19. Where do
+you check why a user can't see a record?</h4>
+<p><strong>Answer:</strong> Open the record as an admin and use
+<strong>Check access</strong> for that user. It shows whether access
+comes from a role, a team, sharing or nothing. Then check her roles, BU
+and teams.</p>
+<h4 id="20-security-roles-vs-form-access-whats-the-difference">20.
+Security roles vs form access: what's the difference?</h4>
+<p><strong>Answer:</strong> Roles control data. Forms can be limited to
+certain roles so people see a layout that fits their job, but that's
+about the user interface, not security. The data is still reachable
+another way if the role allows it.</p>
+<h3
+id="intermediate-questions-2140-developers-and-consultants-with-25-years">Intermediate
+(questions 21–40): developers and consultants with 2–5 years</h3>
+<h4
+id="21-a-loan-officer-can-see-a-loan-but-cant-attach-a-document-why">21.
+A loan officer can see a loan but can't attach a document. Why?</h4>
+<p><strong>Answer:</strong> Linking needs two privileges: Append on the
+note (or document) table and Append To on the loan. She probably has
+Read on the loan but not Append To.</p>
+<p><strong>Trap:</strong> "Give her Write on the loan." That lets her
+change loan details and still doesn't fix it.</p>
+<h4
+id="22-setting-the-branch-lookup-on-a-loan-fails-with-a-privilege-error-which-privileges">22.
+Setting the Branch lookup on a loan fails with a privilege error. Which
+privileges?</h4>
+<p><strong>Answer:</strong> Append on the loan (the record getting the
+link) and Append To on the Branch table (the record being pointed to).
+Plus Read on Branch so she can pick it.</p>
+<p><strong>Follow-up:</strong> "How do you read the error?" It names the
+privilege, like <code>prvAppendToxyz_branch</code>, which tells you the
+table and the missing right.</p>
+<h4 id="23-owner-team-vs-access-team-when-do-you-use-each">23. Owner
+team vs access team: when do you use each?</h4>
+<p><strong>Answer:</strong> An owner team when a group owns a set of
+records and needs a role (the underwriting queue). An access team when a
+few people need rights on one specific record (the deal team for one
+corporate loan).</p>
+<h4 id="24-how-do-access-teams-work-technically">24. How do access teams
+work technically?</h4>
+<p><strong>Answer:</strong> You enable access teams on the table and
+create an <strong>access team template</strong> with the rights (read,
+write, and so on). A subgrid on the form lets users add members.
+Dataverse creates a system-managed team per record behind the
+scenes.</p>
+<p><strong>Trap:</strong> expecting access team members to need a role
+on that table. The template grants the record access, though users still
+need basic access to open the app.</p>
+<h4 id="25-whats-an-entra-id-group-team-and-why-use-it">25. What's an
+Entra ID group team, and why use it?</h4>
+<p><strong>Answer:</strong> A Dataverse team linked to a Microsoft Entra
+ID security or Microsoft 365 group. Members come from the group. IT
+manages joiners, movers and leavers in one place, and Dataverse
+follows.</p>
+<p><strong>Follow-up:</strong> "When does a membership change take
+effect?" When the user next signs in or accesses Dataverse, not
+instantly.</p>
+<h4 id="26-what-does-members-privilege-inheritance-on-a-team-mean">26.
+What does "member's privilege inheritance" on a team mean?</h4>
+<p><strong>Answer:</strong> It decides whether members can use the
+team's User-level privileges for their own records, or only for records
+the team owns. With "direct user access level and team privileges", you
+can give all access through teams and assign no roles to
+individuals.</p>
+<h4
+id="27-a-user-moves-from-hyderabad-to-delhi-what-happens-when-you-change-her-bu">27.
+A user moves from Hyderabad to Delhi. What happens when you change her
+BU?</h4>
+<p><strong>Answer:</strong> By default, her security roles are removed
+and must be reassigned, because roles belong to a BU. Her existing
+records may move with her depending on settings, so check ownership
+after the move.</p>
+<p><strong>Trap:</strong> changing the BU on a Friday evening without
+reassigning roles. On Monday she can't open the app.</p>
+<h4 id="28-whats-the-manager-hierarchy">28. What's the manager
+hierarchy?</h4>
+<p><strong>Answer:</strong> Hierarchy security using the user's Manager
+field. A manager gets read and write access to direct reports' records,
+and read-only access further down, up to the depth you configure.</p>
+<h4 id="29-manager-hierarchy-vs-position-hierarchy">29. Manager
+hierarchy vs position hierarchy?</h4>
+<p><strong>Answer:</strong> Manager hierarchy follows the Manager field
+and stays inside the usual structure. Position hierarchy uses positions
+you define and works across business units. Use positions when reporting
+lines don't match the BU structure.</p>
+<h4 id="30-why-is-heavy-sharing-bad-for-performance">30. Why is heavy
+sharing bad for performance?</h4>
+<p><strong>Answer:</strong> Every share is a row in the
+PrincipalObjectAccess table, and cascading shares create more. With
+millions of rows, every query has to check them, so views and searches
+slow down.</p>
+<p><strong>Follow-up:</strong> "What do you use instead?" Owner teams,
+access teams, BUs or hierarchy, depending on the pattern.</p>
+<h4 id="31-how-do-column-security-profiles-work">31. How do column
+security profiles work?</h4>
+<p><strong>Answer:</strong> You turn on column security for the column,
+create a profile, give it Read, Create or Update on that column, and add
+users or teams. Users outside every profile can't read the value
+anywhere.</p>
+<h4
+id="32-does-column-security-apply-to-the-web-api-and-excel-export">32.
+Does column security apply to the Web API and Excel export?</h4>
+<p><strong>Answer:</strong> Yes. It's enforced by the platform, so APIs,
+exports, views, search and flows running as that user all respect
+it.</p>
+<h4 id="33-does-a-plugin-respect-the-users-security">33. Does a plugin
+respect the user's security?</h4>
+<p><strong>Answer:</strong> By default it runs as the calling user, so
+its data access is limited by her privileges. You can register it to run
+as a specific user, or create a service as SYSTEM in code, which skips
+security.</p>
+<p><strong>Trap:</strong> using SYSTEM "because of permission errors".
+You've hidden a design problem and opened a hole.</p>
+<h4
+id="34-does-a-power-automate-flow-respect-the-triggering-users-security">34.
+Does a Power Automate flow respect the triggering user's security?</h4>
+<p><strong>Answer:</strong> Not usually. Automated flows run with the
+<strong>connection's user</strong>, often the flow owner. If the owner
+is an admin, the flow can read and change anything, whoever triggered
+it.</p>
+<p><strong>Follow-up:</strong> "How do you control that?" Use a
+dedicated service account or application user with a minimal role, owned
+by a team, not a person.</p>
+<h4 id="35-what-is-an-application-user">35. What is an application
+user?</h4>
+<p><strong>Answer:</strong> A non-human Dataverse user linked to an app
+registration in Microsoft Entra ID. Integrations sign in as it. You give
+it a custom role with only the tables and privileges the integration
+needs.</p>
+<h4
+id="36-what-role-should-the-credit-bureau-integrations-application-user-get">36.
+What role should the credit bureau integration's application user
+get?</h4>
+<p><strong>Answer:</strong> A custom role: read on loans and customers,
+write only on the credit score fields' table (or the loan), nothing
+else. No delete, no admin.</p>
+<p><strong>Trap:</strong> "System Administrator, so it doesn't fail." If
+its secret leaks, the attacker owns the environment.</p>
+<h4 id="37-are-security-roles-part-of-solutions">37. Are security roles
+part of solutions?</h4>
+<p><strong>Answer:</strong> Yes. Roles move through solutions like other
+components, so dev, test and production get the same definitions. Which
+users have which roles is data, not part of the solution, so that's set
+per environment.</p>
+<h4 id="38-how-do-you-test-security-properly">38. How do you test
+security properly?</h4>
+<p><strong>Answer:</strong> With real test users for each role, never as
+admin. Test the paths that matter: create, view, update, attach,
+reassign, and the screens a role shouldn't see. Repeat after every
+release.</p>
+<h4
+id="39-a-user-sees-a-loan-in-a-view-but-gets-an-error-opening-it-what-could-cause-it">39.
+A user sees a loan in a view but gets an error opening it. What could
+cause it?</h4>
+<p><strong>Answer:</strong> Often a related record she can't access,
+like a lookup or a form script reading another table, or a subgrid on
+the form for a table where she has no Read. The form load fails even
+though the loan itself is readable.</p>
+<h4
+id="40-whats-the-difference-between-business-unit-and-parent-child-bu-levels">40.
+What's the difference between Business Unit and Parent: Child BU
+levels?</h4>
+<p><strong>Answer:</strong> Business Unit covers only records in her own
+BU. Parent: Child BU covers her BU plus every BU below it. A regional
+manager in "South Region" with Parent: Child sees Hyderabad and Chennai
+branches.</p>
+<h3 id="expert-questions-4160-leads-and-architects">Expert (questions
+41–60): leads and architects</h3>
+<h4
+id="41-design-security-for-the-bank-400-branches-branch-staff-see-only-their-branch-regional-managers-see-their-region-head-office-sees-everything">41.
+Design security for the bank: 400 branches, branch staff see only their
+branch, regional managers see their region, head office sees
+everything.</h4>
+<p><strong>Answer:</strong> BUs per region and per branch (or branch
+groups) under the root. Branch staff: Read at BU level, Write at User
+level. Regional managers sit in the region BU with Parent: Child BU
+read. Head office: Organization read through a role, write only where
+needed. Give access through Entra ID group teams so joiners and leavers
+are handled by IT.</p>
+<p><strong>Follow-up:</strong> "400 BUs is a lot. Would you do it
+differently?" If branches don't truly need separation from each other,
+one BU per region plus owner teams per branch is simpler.</p>
+<h4
+id="42-one-regional-manager-covers-five-branches-in-two-different-regions-how">42.
+One regional manager covers five branches in two different regions.
+How?</h4>
+<p><strong>Answer:</strong> Options: add her to owner teams in those
+branches, use position hierarchy, or (with modern business units) assign
+roles in each of those BUs. I'd choose based on how often it changes:
+teams for flexible coverage, roles per BU for stable ones.</p>
+<p><strong>Trap:</strong> sharing every loan in five branches with her.
+It works for a week, then performance and maintenance suffer.</p>
+<h4
+id="43-what-are-modern-business-units-record-ownership-across-business-units">43.
+What are modern business units (record ownership across business
+units)?</h4>
+<p><strong>Answer:</strong> An environment setting that lets a user hold
+roles in BUs other than her own, and lets a record's owning BU differ
+from its owner's BU. It supports matrix organisations without creating
+teams just to cross BU lines.</p>
+<p><strong>Follow-up:</strong> "What do you lose?" Simplicity. You must
+be disciplined about which BU each record really belongs to.</p>
+<h4
+id="44-the-pan-number-must-be-visible-only-to-the-kyc-team-everywhere-design-it">44.
+The PAN number must be visible only to the KYC team, everywhere. Design
+it.</h4>
+<p><strong>Answer:</strong> Column security on PAN with a "KYC" profile
+giving Read and Update, assigned to an Entra ID group team. Check
+integrations and flows: anything running as an admin or broad service
+account can still read it, so their identities must be scoped too. Mask
+it in non-production copies.</p>
+<h4
+id="45-an-auditor-asks-who-changed-this-users-roles-and-when-how-do-you-answer">45.
+An auditor asks: "Who changed this user's roles, and when?" How do you
+answer?</h4>
+<p><strong>Answer:</strong> Turn on auditing, including for security
+role and user changes, and check the audit history. For ongoing control,
+review role assignments regularly and manage them through groups, so
+changes leave a trail in Entra ID too.</p>
+<h4
+id="46-how-do-you-stop-people-being-added-to-a-production-environment-at-all">46.
+How do you stop people being added to a production environment at
+all?</h4>
+<p><strong>Answer:</strong> Assign an <strong>environment security
+group</strong> in the Power Platform admin center. Only members of that
+Entra ID group can be added as users, so a licence alone isn't
+enough.</p>
+<h4
+id="47-how-do-you-design-security-for-a-copilot-studio-agent-that-reads-loans">47.
+How do you design security for a Copilot Studio agent that reads
+loans?</h4>
+<p><strong>Answer:</strong> The agent must act with the <strong>end
+user's identity</strong> for Dataverse, so it only sees what that user
+can see. If it uses the maker's connection, a branch officer could get
+answers about another region's loans. Changes should go through Custom
+APIs or the normal save, so plugins and checks still run.</p>
+<p><strong>Trap:</strong> "The agent has its own admin connection so it
+never fails." That's the most common agent data leak.</p>
+<h4
+id="48-a-plugin-needs-to-update-a-record-the-user-cant-write-what-do-you-do">48.
+A plugin needs to update a record the user can't write. What do you
+do?</h4>
+<p><strong>Answer:</strong> Register the step to run as a specific
+limited user, or use a Custom API that runs the specific operation with
+elevated rights and validates the request first. Keep the elevation
+narrow and log it.</p>
+<p><strong>Trap:</strong> switching the whole plugin to SYSTEM. Now
+every path through it ignores security.</p>
+<h4 id="49-how-do-you-audit-a-security-design-for-over-permission">49.
+How do you audit a security design for over-permission?</h4>
+<p><strong>Answer:</strong> List roles and their privileges (XrmToolBox
+tools help), look for Organization-level Write or Delete, Assign and
+Share given widely, admins outside the core team, flows owned by admins,
+and application users with broad roles. Compare with what each job
+actually needs.</p>
+<h4 id="50-sharing-has-grown-to-40-million-rows-how-do-you-fix-it">50.
+Sharing has grown to 40 million rows. How do you fix it?</h4>
+<p><strong>Answer:</strong> Find what's creating the shares (cascading
+relationships, a plugin or a flow), stop it, and replace the pattern
+with owner teams, access teams or hierarchy. Then clean up old shares in
+batches. Check cascade settings, since a "share cascades to children"
+setting can multiply rows.</p>
+<h4 id="51-when-would-you-use-position-hierarchy-instead-of-bus">51.
+When would you use position hierarchy instead of BUs?</h4>
+<p><strong>Answer:</strong> When access follows a reporting line that
+crosses BUs, like a credit approver hierarchy across regions, and you
+don't want to redesign the BU tree for it.</p>
+<h4
+id="52-a-business-unit-restructure-merges-two-regions-whats-your-plan">52.
+A business unit restructure merges two regions. What's your plan?</h4>
+<p><strong>Answer:</strong> Map old BUs to new ones, decide the new
+owner BU for records, move users (and reassign roles, since a BU change
+can remove them), update teams, and test with real users before and
+after. Run it outside business hours and have a rollback plan.</p>
+<h4
+id="53-how-do-you-give-a-partner-company-limited-access-to-some-loan-data">53.
+How do you give a partner company limited access to some loan data?</h4>
+<p><strong>Answer:</strong> Usually not as internal Dataverse users. Use
+Power Pages with web roles and table permissions, or an API through API
+Management with an application user that exposes only the fields they
+need.</p>
+<h4
+id="54-what-security-do-integrations-need-for-upserts-with-alternate-keys">54.
+What security do integrations need for upserts with alternate keys?</h4>
+<p><strong>Answer:</strong> The application user needs Read plus Create
+and Write on the target table, Read on lookup targets, and Append/Append
+To for the relationships it sets. Missing Append To is the usual cause
+of "works for create, fails when setting the lookup".</p>
+<h4 id="55-how-do-you-secure-environments-themselves-beyond-records">55.
+How do you secure environments themselves, beyond records?</h4>
+<p><strong>Answer:</strong> Separate environments (dev, test, prod),
+environment security groups, Managed Environments, data loss prevention
+(DLP) policies for connectors, and limiting who has System Administrator
+or Environment Maker in production.</p>
+<h4
+id="56-a-user-leaves-the-bank-what-happens-to-her-records-flows-and-access">56.
+A user leaves the bank. What happens to her records, flows and
+access?</h4>
+<p><strong>Answer:</strong> Disable or remove her in Entra ID so she
+can't sign in. Reassign her records to a manager or team. Reassign flows
+she owned, or they stop when her account is disabled. Check connections
+and any application access she set up.</p>
+<h4 id="57-how-do-you-explain-least-privilege-in-a-dynamics-project">57.
+How do you explain "least privilege" in a Dynamics project?</h4>
+<p><strong>Answer:</strong> Every person and every integration gets only
+what its job needs, nothing "just in case". Start from a minimal role
+and add, test as the real user, and review regularly. The admin role is
+for admins.</p>
+<h4 id="58-security-in-dev-vs-production-should-they-be-the-same">58.
+Security in dev vs production: should they be the same?</h4>
+<p><strong>Answer:</strong> Role definitions should be identical, moved
+by solutions. User assignments differ: developers can have wide access
+in dev, but not in production. Test environments should use real roles
+with test users, so security bugs appear before go-live.</p>
+<h4
+id="59-how-do-you-handle-it-works-for-me-but-not-for-the-user-in-a-release">59.
+How do you handle "it works for me but not for the user" in a
+release?</h4>
+<p><strong>Answer:</strong> Assume it's security until proven otherwise.
+Reproduce with a test user in her role, use Check access on the record,
+read the exact privilege in the error, and fix the role, not the user.
+Then add that path to the security test list.</p>
+<h4
+id="60-what-would-you-design-first-on-a-new-dynamics-project-forms-or-security">60.
+What would you design first on a new Dynamics project, forms or
+security?</h4>
+<p><strong>Answer:</strong> The security model: who the users are, which
+data must be separated, and how access will be managed. Forms are easy
+to change later. BU structure, table ownership and team design are
+expensive to change after go-live.</p>
+<hr />
+<h3 id="how-to-practise-with-ai">How to practise with AI</h3>
+<p>AI is good for drilling these, if you make it act like a real
+interviewer.</p>
+<p><strong>Prompt that works:</strong></p>
+<blockquote>
+<p>"You are interviewing me for a Dynamics 365 developer role. Ask me
+one security question at a time about Dataverse. After my answer, ask a
+follow-up that tests whether I've used it in a real project. Don't give
+me the answer until I ask."</p>
+</blockquote>
+<p>Then try:</p>
+<ul>
+<li>"Give me a scenario where a user can't see a record, and let me
+debug it by asking you questions."</li>
+<li>"Here's my security design for a 400-branch bank. Find the
+weaknesses."</li>
+</ul>
+<p><strong>Where AI goes wrong:</strong></p>
+<ul>
+<li>It sometimes mixes up <strong>Append</strong> and <strong>Append
+To</strong>. Check against the definitions above.</li>
+<li>It uses old terms (Azure AD instead of Microsoft Entra ID, "field
+security" for column security). Know both names.</li>
+<li>It suggests "make it System Administrator" or "run the plugin as
+SYSTEM" to solve errors. That's the trap, not the answer.</li>
+<li>It can describe features that have changed. Check anything that
+sounds new against Microsoft Learn.</li>
+</ul>
+<h3 id="before-your-interview-security-checklist">Before your interview:
+security checklist</h3>
+<ul class="task-list">
+<li><label><input type="checkbox" />I can explain the four questions
+Dataverse asks, in 30 seconds.</label></li>
+<li><label><input type="checkbox" />I can draw a BU tree for a bank and
+explain why each BU exists.</label></li>
+<li><label><input type="checkbox" />I know the 8 privileges and 5 access
+levels without thinking.</label></li>
+<li><label><input type="checkbox" />I can explain Append vs Append To
+with an example.</label></li>
+<li><label><input type="checkbox" />I know when to use owner teams,
+access teams and Entra ID group teams.</label></li>
+<li><label><input type="checkbox" />I can explain why sharing isn't a
+design.</label></li>
+<li><label><input type="checkbox" />I know why hiding a field isn't
+security, and what column security is.</label></li>
+<li><label><input type="checkbox" />I can say what plugins, flows,
+integrations and agents run as.</label></li>
+<li><label><input type="checkbox" />I've practised the "400 branches"
+design question out loud.</label></li>
+</ul>
+<h3 id="rule-of-thumb">Rule of thumb</h3>
+<p><strong>A business unit separates data, a role says what you can do,
+a team says who does it together, and column security locks the drawers.
+And always ask: who is this automation running as?</strong></p>
+<p><em>Next in the series: Level 1, Model-driven apps: forms, views and
+business process flows. Need 1:1 interview practice for Dynamics 365? <a
+href="https://topmate.io/karthik.ithakota">topmate.io/karthik.ithakota</a></em></p>
+
+<hr/><p><em>Originally published on my blog, with the full series and the interactive Security Playground: <a href="https://krish8714.github.io/posts/dynamics-365-interview-prep/02-security/">krish8714.github.io</a></em></p></body></html>
