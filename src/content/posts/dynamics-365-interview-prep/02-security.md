@@ -87,7 +87,7 @@ A **security role** is a list of permissions, table by table. For each table the
 - **Append = "I can be attached."** It goes on the child (the note, the document, the loan when you set its Branch).
 - **Append To = "things can be attached to me."** It goes on the parent (the loan receiving the note, the branch receiving the loan).
 
-![Append vs Append To: a note needs Append to be attached to a loan, and the loan needs Append To. Setting a loan's Branch lookup needs Append on the loan and Append To on Branch](/images/ip-security-append.svg)
+![Append vs Append To: a note needs Append to be attached to a loan, and the loan needs Append To. Setting a loan's Branch lookup needs Append on the loan and Append To on Branch](/images/ip-security-append.png)
 
 **Roles add up.** If a user has two roles, they get the combination of both. Nothing is ever subtracted: there's no "deny" in Dataverse security roles.
 
@@ -107,7 +107,7 @@ Each privilege has a level. The circles you see in the role editor mean:
 
 A common pattern: **Read at Business Unit level, Write at User level.** The officer can see all branch loans but only change her own.
 
-![How far Priya's access reaches at each level: User covers her own loans, Business Unit covers Hyderabad, Parent: Child covers her BU and below, Organization covers the whole bank](/images/ip-security-bu-levels.svg)
+![How far Priya's access reaches at each level: User covers her own loans, Business Unit covers Hyderabad, Parent: Child covers her BU and below, Organization covers the whole bank](/images/ip-security-bu-levels.png)
 
 ### 5. Table ownership: user-owned vs organization-owned
 
@@ -203,7 +203,7 @@ Access is granted if **any** of these is true:
 
 Then **column security** decides which secured fields she can see on it.
 
-![How Dataverse decides access: roles, teams, sharing or hierarchy; any one is enough, then column security filters secured fields like PAN](/images/ip-security-decision.svg)
+![How Dataverse decides access: roles, teams, sharing or hierarchy; any one is enough, then column security filters secured fields like PAN](/images/ip-security-decision.png)
 
 **Try it yourself:** the [Security Playground](/security-playground/) lets you change Priya's roles, teams and settings and watch exactly which loans she can see, edit or attach to, and why.
 
