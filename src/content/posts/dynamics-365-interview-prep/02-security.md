@@ -5,7 +5,7 @@ series: dynamics-365-interview-prep
 part: 3
 label: "Security · Core to Expert"
 pubDate: 2026-12-14
-cover: /covers/ip-level1.png
+cover: /covers/ip-security.png
 tags: [Interview Preparation, Security, Dataverse, Dynamics 365, Power Platform]
 ---
 
