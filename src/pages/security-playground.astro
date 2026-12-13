@@ -1,0 +1,372 @@
+---
+import Base from '../layouts/Base.astro';
+import { url } from '../series';
+---
+<Base title="Security Playground" description="Change a Dynamics 365 user's security roles, access levels, teams, sharing, hierarchy and column security, and watch live which loans they can read, edit or attach to, and why. Five challenges to solve.">
+  <div class="page wrap">
+    <p class="eyebrow">Security Playground · <a href={url('/playground/')}>Try the Integration Playground →</a></p>
+    <h1 class="sp-title">Who can see this loan?</h1>
+    <p class="sp-lead">A live model of Dataverse security at a lending bank. Pick a person, change their role, teams and settings, and see exactly which loans they can read, edit or attach a document to, and <b>why</b>. Then solve the five challenges. Concepts are explained in <a href={url('/posts/dynamics-365-interview-prep/02-security/')}>Dynamics 365 Security: Concepts and 60 Interview Questions</a>.</p>
+
+    <div class="sp-bank">
+      <div class="sp-tree" aria-label="Business unit tree">
+        <div class="sp-bu root" data-bu="root">Bank (root)<small>Kiran · KYC</small></div>
+        <div class="sp-row">
+          <div class="sp-col">
+            <div class="sp-bu" data-bu="south">South Region<small>Meena · regional manager</small></div>
+            <div class="sp-row">
+              <div class="sp-bu" data-bu="hyd">Hyderabad<small>Ravi · Priya · Underwriting team</small></div>
+              <div class="sp-bu" data-bu="che">Chennai<small>Sanjay</small></div>
+            </div>
+          </div>
+          <div class="sp-col">
+            <div class="sp-bu" data-bu="north">North Region<small>&nbsp;</small></div>
+            <div class="sp-row"><div class="sp-bu" data-bu="del">Delhi<small>Arjun</small></div></div>
+          </div>
+        </div>
+      </div>
+      <p class="sp-note">Reporting lines: Priya → Ravi → Meena, and Sanjay → Meena.</p>
+    </div>
+
+    <h2 class="sp-h2">1. Pick a person</h2>
+    <div class="sp-seg people" role="group" aria-label="Person">
+      <button type="button" data-u="priya" class="on">Priya<small>loan officer</small></button>
+      <button type="button" data-u="ravi">Ravi<small>branch manager</small></button>
+      <button type="button" data-u="meena">Meena<small>regional manager</small></button>
+      <button type="button" data-u="kiran">Kiran<small>KYC analyst</small></button>
+      <button type="button" data-u="agent">Loan agent<small>Copilot, asked by Priya</small></button>
+    </div>
+
+    <h2 class="sp-h2">2. Change their security</h2>
+    <div class="sp-panel" id="panel"></div>
+
+    <div class="sp-global">
+      <label class="sp-tog"><input type="checkbox" id="hier"> <span>Manager hierarchy security is <b id="hier-t">off</b> for the whole environment <i class="sp-i" tabindex="0" data-tip="When on, managers get access to records owned by people who report to them: read and write for direct reports, read only further down. Uses the Manager field (Priya → Ravi → Meena, Sanjay → Meena).">i</i></span></label>
+    </div>
+
+    <h2 class="sp-h2">3. What <span id="who">Priya</span> gets</h2>
+    <div class="sp-summary" id="summary"></div>
+    <p class="sp-tiphint">Hover (or tap) a loan to light up its branch and see the full reason. The <i class="sp-i">i</i> icons explain each setting.</p>
+    <div class="sp-tablewrap">
+      <table class="sp-table">
+        <thead><tr><th>Loan</th><th>Branch</th><th>Owner <i class="sp-i" tabindex="0" data-tip="Who owns the record: a user or a team. Access levels are measured from the owner and the owner's business unit.">i</i></th><th>Open <i class="sp-i" tabindex="0" data-tip="Read access. Comes from her role's Read level, a team, a share or the hierarchy. Any one is enough.">i</i></th><th>Edit <i class="sp-i" tabindex="0" data-tip="Write access. Usually narrower than Read: see the branch, change only your own.">i</i></th><th>Attach doc <i class="sp-i" tabindex="0" data-tip="Attaching a document needs two privileges: Append on Note (the document can be attached) and Append To on Loan (the loan accepts it). Write is not enough.">i</i></th><th>PAN <i class="sp-i" tabindex="0" data-tip="A secured column. Only people in the KYC column security profile see the full number. Everyone else sees it masked, in forms, exports and the API.">i</i></th><th>Why</th><th class="sp-sh">Share with <span id="sh-who">Priya</span> <i class="sp-i" tabindex="0" data-tip="Sharing gives one person access to one record (here: read, write and append to). Fine for exceptions; as a design it creates millions of hidden share rows.">i</i></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <h2 class="sp-h2">Challenges</h2>
+    <ol class="sp-ch" id="challenges"></ol>
+    <p class="sp-reset"><button type="button" class="btn ghost" id="reset">Reset everything</button></p>
+
+    <div class="sp-learn">
+      <h2 class="sp-h2">What this teaches</h2>
+      <ul>
+        <li><b>Access only ever adds up.</b> Roles, teams, sharing and hierarchy are four separate paths. Any one is enough, and nothing takes access away.</li>
+        <li><b>Access level is about reach.</b> The same Read privilege covers your own loans, your branch, your region or the whole bank.</li>
+        <li><b>Attaching needs two privileges:</b> Append on the document and Append To on the loan. Write doesn't replace them.</li>
+        <li><b>Teams beat sharing.</b> Sharing one loan is fine. Sharing every loan for a role is a design problem that slows the whole system.</li>
+        <li><b>Column security is separate.</b> Seeing the loan doesn't mean seeing the PAN.</li>
+        <li><b>Ask what the automation runs as.</b> An agent on the maker's admin connection shows everyone everything.</li>
+      </ul>
+      <p>Simplified on purpose: one table, one owner team, read/write/attach only. Real Dataverse has more privileges and settings, but the logic is the same. Want to design this for a real project? See the <a href={url('/training/')}>Dynamics 365 training programs</a>.</p>
+    </div>
+    <div class="sp-tip" id="tip" role="tooltip" hidden></div>
+  </div>
+
+<style is:global>
+  .sp-title { font-size: clamp(34px, 5vw, 52px); margin: 4px 0 8px; }
+  .sp-lead { font-size: 18px; color: var(--ink-soft); max-width: 780px; }
+  .sp-h2 { font-size: 22px; margin: 30px 0 12px; }
+  .sp-bank { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 22px; overflow-x: auto; }
+  .sp-tree { display: grid; gap: 14px; min-width: 560px; }
+  .sp-row { display: flex; gap: 14px; }
+  .sp-col { flex: 1; display: grid; gap: 14px; align-content: start; }
+  .sp-row > .sp-bu { flex: 1; }
+  .sp-bu { border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; font-weight: 700; text-align: center; background: var(--bg); transition: all .25s; }
+  .sp-bu small { display: block; font-weight: 500; font-size: 12.5px; color: var(--ink-faint); }
+  .sp-bu.home { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .sp-bu.reach { background: var(--brand-soft); border-color: var(--brand); }
+  .sp-note { font-size: 13.5px; color: var(--ink-faint); margin: 10px 0 0; }
+  .sp-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .sp-seg button { border: 0; background: none; padding: 9px 16px; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink-soft); cursor: pointer; text-align: left; }
+  .sp-seg button small { display: block; font-weight: 500; font-size: 12px; color: var(--ink-faint); }
+  .sp-seg button.on { background: var(--brand); color: var(--bg); }
+  .sp-seg button.on small { color: var(--bg); opacity: .85; }
+  .sp-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .sp-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .sp-card h3 { margin: 0 0 4px; font-size: 15px; }
+  .sp-card p { margin: 0 0 10px; font-size: 13px; color: var(--ink-faint); line-height: 1.45; }
+  .sp-card select { width: 100%; font: inherit; font-size: 14.5px; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .sp-tog { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; cursor: pointer; }
+  .sp-tog input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand); }
+  .sp-global { margin-top: 14px; background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; }
+  .sp-summary { padding: 12px 16px; border-radius: 12px; background: var(--brand-soft); font-weight: 600; margin-bottom: 10px; }
+  .sp-summary.bad { background: #fde8e8; color: #7a1f1f; }
+  .sp-tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .sp-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 860px; }
+  .sp-table td:first-child { white-space: nowrap; }
+  .sp-table th, .sp-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .sp-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-faint); }
+  .sp-table tr:last-child td { border-bottom: 0; }
+  .sp-table tr.none td { opacity: .55; }
+  .sp-y { color: #2e8b57; font-weight: 800; } .sp-n { color: #c0392b; font-weight: 800; }
+  .sp-pan { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .sp-why { font-size: 12.5px; color: var(--ink-soft); max-width: 300px; }
+  .sp-table td.sp-sh { text-align: center; }
+  .sp-ch { padding-left: 0; list-style: none; display: grid; gap: 10px; counter-reset: c; }
+  .sp-ch li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 12px 48px; position: relative; counter-increment: c; }
+  .sp-ch li::before { content: counter(c); position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--line); color: var(--ink-soft); }
+  .sp-ch li.done { border-color: #2e8b57; background: color-mix(in srgb, #2e8b57 8%, var(--surface)); }
+  .sp-ch li.done::before { content: '✓'; background: #2e8b57; color: #fff; }
+  .sp-ch b { display: block; }
+  .sp-ch .sp-ok { color: #2e8b57; font-size: 13.5px; margin-top: 4px; }
+  .sp-ch details { font-size: 13.5px; color: var(--ink-soft); margin-top: 4px; }
+  .sp-ch summary { cursor: pointer; color: var(--brand); }
+  .sp-reset { margin-top: 14px; }
+  .sp-reset .btn { cursor: pointer; font: inherit; font-size: 14px; padding: 8px 14px; }
+  .sp-i { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font: italic 700 11.5px Georgia, serif; cursor: help; vertical-align: 1px; margin-left: 3px; text-transform: none; letter-spacing: 0; border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); }
+  .sp-i:focus { outline: 2px solid var(--accent); }
+  .sp-tip { position: absolute; z-index: 50; max-width: 300px; background: #1b2a3a; color: #eef3f8; font-size: 13.5px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); pointer-events: none; }
+  .sp-tip b { color: #ffd29e; }
+  .sp-explain { margin: 8px 0 0 !important; font-size: 13px !important; color: var(--ink-soft) !important; background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+  .sp-explain b { color: var(--ink); }
+  .sp-tiphint { font-size: 13.5px; color: var(--ink-faint); margin: 0 0 10px; }
+  .sp-table tbody tr { cursor: default; transition: background .15s; }
+  .sp-table tbody tr:hover, .sp-table tbody tr.hl { background: var(--brand-soft); }
+  .sp-bu.pulse { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .sp-learn ul { padding-left: 20px; } .sp-learn li { margin: 6px 0; }
+</style>
+
+<script>
+  type Lvl = 'none' | 'user' | 'bu' | 'pc' | 'org';
+  type Uid = 'priya' | 'ravi' | 'meena' | 'kiran' | 'agent';
+  type Settings = { read: Lvl; write: Lvl; appendTo: Lvl; appendNote: boolean; uwTeam: boolean; kyc: boolean; shares: string[]; identity?: 'user' | 'maker' };
+  type Person = { name: string; bu: string; manager?: string };
+
+  const PARENT: Record<string, string | null> = { root: null, south: 'root', north: 'root', hyd: 'south', che: 'south', del: 'north' };
+  const BU_NAME: Record<string, string> = { root: 'Bank', south: 'South Region', north: 'North Region', hyd: 'Hyderabad', che: 'Chennai', del: 'Delhi' };
+  const PEOPLE: Record<string, Person> = {
+    priya: { name: 'Priya', bu: 'hyd', manager: 'ravi' },
+    ravi: { name: 'Ravi', bu: 'hyd', manager: 'meena' },
+    meena: { name: 'Meena', bu: 'south' },
+    sanjay: { name: 'Sanjay', bu: 'che', manager: 'meena' },
+    arjun: { name: 'Arjun', bu: 'del' },
+    kiran: { name: 'Kiran', bu: 'root' },
+    uw: { name: 'Underwriting team', bu: 'hyd' },
+  };
+  const LOANS = [
+    { id: 'LN-1001', owner: 'priya', bu: 'hyd', pan: 'ABCPK1234F' },
+    { id: 'LN-1002', owner: 'priya', bu: 'hyd', pan: 'BHRPS5521K' },
+    { id: 'LN-1003', owner: 'ravi', bu: 'hyd', pan: 'CDKPR7710M' },
+    { id: 'LN-1004', owner: 'sanjay', bu: 'che', pan: 'DLMPV3108Q' },
+    { id: 'LN-1005', owner: 'uw', bu: 'hyd', pan: 'EKNPA9042T' },
+    { id: 'LN-1006', owner: 'sanjay', bu: 'che', pan: 'FQRPN2287B' },
+    { id: 'LN-1007', owner: 'arjun', bu: 'del', pan: 'GTUPJ6634C' },
+    { id: 'LN-1008', owner: 'arjun', bu: 'del', pan: 'HVWPD4459L' },
+  ];
+  const LEVELS: [Lvl, string][] = [['none', 'None'], ['user', 'User (own records)'], ['bu', 'Business Unit'], ['pc', 'Parent: Child BU'], ['org', 'Organization']];
+  const LV_SHORT: Record<Lvl, string> = { none: 'None', user: 'User', bu: 'Business Unit', pc: 'Parent: Child BU', org: 'Organization' };
+
+  const DEFAULTS = (): Record<Uid, Settings> => ({
+    priya: { read: 'bu', write: 'user', appendTo: 'none', appendNote: true, uwTeam: false, kyc: true, shares: [] },
+    ravi: { read: 'bu', write: 'bu', appendTo: 'bu', appendNote: true, uwTeam: false, kyc: false, shares: [] },
+    meena: { read: 'bu', write: 'none', appendTo: 'none', appendNote: false, uwTeam: false, kyc: false, shares: [] },
+    kiran: { read: 'org', write: 'none', appendTo: 'none', appendNote: false, uwTeam: false, kyc: false, shares: [] },
+    agent: { read: 'none', write: 'none', appendTo: 'none', appendNote: false, uwTeam: false, kyc: false, shares: [], identity: 'maker' },
+  });
+  let S = DEFAULTS();
+  let hier = false;
+  let cur: Uid = 'priya';
+  const $ = (s: string) => document.querySelector(s) as HTMLElement;
+
+  function under(bu: string, top: string): boolean { for (let b: string | null = bu; b; b = PARENT[b]) if (b === top) return true; return false; }
+  function inScope(l: Lvl, u: string, s: Settings, loan: typeof LOANS[number]): boolean {
+    const bu = PEOPLE[u].bu;
+    if (l === 'none') return false;
+    if (l === 'org') return true;
+    if (l === 'user') return loan.owner === u || (loan.owner === 'uw' && s.uwTeam);
+    if (l === 'bu') return loan.bu === bu;
+    return under(loan.bu, bu);
+  }
+  type Res = { read: boolean; write: boolean; attach: boolean; pan: boolean; why: string[] };
+  function evaluate(uid: Uid, loan: typeof LOANS[number]): Res {
+    let s = S[uid];
+    let u: string = uid;
+    if (uid === 'agent') {
+      if (s.identity === 'maker') return { read: true, write: true, attach: true, pan: true, why: ["Runs on the maker's admin connection: sees everything, whoever asks"] };
+      s = S.priya; u = 'priya';
+    }
+    const why: string[] = [];
+    const r = { read: false, write: false, appendTo: false };
+    const grant = (k: keyof typeof r, reason: string) => { if (!r[k]) { r[k] = true; } if (!why.includes(reason)) why.push(reason); };
+    // 1. roles
+    if (inScope(s.read, u, s, loan)) grant('read', `Role: Read at ${LV_SHORT[s.read]} level`);
+    if (inScope(s.write, u, s, loan)) { r.write = true; }
+    if (inScope(s.appendTo, u, s, loan)) { r.appendTo = true; }
+    // 2. team
+    if (s.uwTeam && loan.owner === 'uw') { grant('read', 'Team: the Underwriting team she is in owns it'); r.write = true; r.appendTo = true; }
+    // 3. sharing
+    if (s.shares.includes(loan.id)) { grant('read', 'Shared with her (read, write, append to)'); r.write = true; r.appendTo = true; }
+    // 4. hierarchy
+    if (hier && s.read !== 'none') {
+      const owner = PEOPLE[loan.owner];
+      if (owner?.manager === u) { grant('read', `Hierarchy: ${owner.name} reports to her directly`); r.write = true; r.appendTo = true; }
+      else if (owner?.manager && PEOPLE[owner.manager]?.manager === u) { grant('read', `Hierarchy: ${owner.name} reports to her indirectly (read only)`); }
+    }
+    if (!r.read) return { read: false, write: false, attach: false, pan: false, why: [noAccessWhy(s, u)] };
+    const attach = r.appendTo && s.appendNote;
+    return { read: true, write: r.write, attach, pan: s.kyc, why };
+  }
+  function noAccessWhy(s: Settings, u: string): string {
+    if (s.read === 'none') return 'No Read privilege on loans in any role';
+    return `Read at ${LV_SHORT[s.read]} level doesn't reach it, and no team, share or hierarchy applies`;
+  }
+
+  const mark = (b: boolean) => b ? '<span class="sp-y">✓</span>' : '<span class="sp-n">✕</span>';
+  const maskPan = (p: string) => p.slice(0, 2) + '••••••' + p.slice(-2);
+
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const ii = (t: string) => `<i class="sp-i" tabindex="0" data-tip="${esc(t)}">i</i>`;
+  function explain(l: Lvl, verb: string): string {
+    const p = PEOPLE[cur]; const bu = BU_NAME[p.bu];
+    const below = Object.keys(PARENT).filter(b => b !== p.bu && under(b, p.bu)).map(b => BU_NAME[b]);
+    switch (l) {
+      case 'none': return `<b>None</b> → she can't ${verb} any loan through her role.`;
+      case 'user': return `<b>User</b> → only loans ${p.name} owns${S[cur].uwTeam ? ' or the Underwriting team owns' : ''}.`;
+      case 'bu': return `<b>Business Unit</b> → every loan in ${bu}${p.bu === 'south' || p.bu === 'root' ? ' (her BU owns no loans directly)' : ''}.`;
+      case 'pc': return `<b>Parent: Child</b> → ${bu}${below.length ? ' + ' + below.join(', ') : ' only (nothing below it)'}.`;
+      case 'org': return `<b>Organization</b> → every loan in the bank.`;
+    }
+  }
+  function panel() {
+    const s = S[cur];
+    const p = $('#panel');
+    if (cur === 'agent') {
+      p.innerHTML = `
+        <div class="sp-card"><h3>Which identity does the agent use for Dataverse? ${ii('An agent is just another user of your data. With the end user\'s identity it inherits their security. With the maker\'s admin connection, everyone who chats with it sees what the admin sees.')}</h3>
+          <p>Priya asks the loan agent: "Show me loans with missed EMIs." Whose access decides the answer?</p>
+          <select id="f-identity">
+            <option value="maker"${s.identity === 'maker' ? ' selected' : ''}>The maker's admin connection</option>
+            <option value="user"${s.identity === 'user' ? ' selected' : ''}>The end user's identity (Priya)</option>
+          </select></div>
+        <div class="sp-card"><h3>Good to know</h3><p>With the end user's identity, the agent sees exactly what Priya sees. Change Priya's settings and the agent's answer changes too.</p></div>`;
+      ($('#f-identity') as HTMLSelectElement).onchange = e => { S.agent.identity = (e.target as HTMLSelectElement).value as any; render(); };
+      return;
+    }
+    const sel = (id: string, v: Lvl) => `<select id="${id}">${LEVELS.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    p.innerHTML = `
+      <div class="sp-card"><h3>Read on Loan ${ii('The Read privilege, and how far it reaches. User = loans she owns (or her teams own). Business Unit = every loan in her BU. Parent: Child = her BU and every BU below it. Organization = every loan.')}</h3><p>Which loans can she open?</p>${sel('f-read', s.read)}<p class="sp-explain">${explain(s.read, 'open')}</p></div>
+      <div class="sp-card"><h3>Write on Loan ${ii('The Write privilege. Often set narrower than Read, so people see the branch but change only their own loans.')}</h3><p>Which loans can she change?</p>${sel('f-write', s.write)}<p class="sp-explain">${explain(s.write, 'change')}</p></div>
+      <div class="sp-card"><h3>Append To on Loan ${ii('"Things can be attached to me." Needed on the loan before a document, note or other record can be linked to it.')}</h3><p>Can things be attached to the loan?</p>${sel('f-appendTo', s.appendTo)}<p class="sp-explain">${explain(s.appendTo, 'receive attachments on')}</p></div>
+      <div class="sp-card"><h3>Append on Note ${ii('"I can be attached." Needed on the document (Note) table so her notes and files can be linked to a record. Both this and Append To are required.')}</h3><p>Can her documents be attached to something?</p><label class="sp-tog"><input type="checkbox" id="f-appendNote"${s.appendNote ? ' checked' : ''}> Append on the Note table</label></div>
+      <div class="sp-card"><h3>Teams ${ii('An owner team can own records and have roles. Members get access to the records the team owns, without changing their own role.')}</h3><p>Member of the Underwriting owner team (Hyderabad). It owns LN-1005.</p><label class="sp-tog"><input type="checkbox" id="f-uwTeam"${s.uwTeam ? ' checked' : ''}> Member of Underwriting</label></div>
+      <div class="sp-card"><h3>Column security ${ii('Seeing a record does not mean seeing every column. Secured columns like PAN show only to people in a column security profile. Hiding a field on a form is NOT the same thing.')}</h3><p>The PAN column is secured. Only the KYC profile can read it.</p><label class="sp-tog"><input type="checkbox" id="f-kyc"${s.kyc ? ' checked' : ''}> In the KYC column security profile</label></div>`;
+    (['read', 'write', 'appendTo'] as const).forEach(k => ($('#f-' + k) as HTMLSelectElement).onchange = e => { (S[cur] as any)[k] = (e.target as HTMLSelectElement).value; panel(); render(); });
+    (['appendNote', 'uwTeam', 'kyc'] as const).forEach(k => ($('#f-' + k) as HTMLInputElement).onchange = e => { (S[cur] as any)[k] = (e.target as HTMLInputElement).checked; panel(); render(); });
+  }
+
+  function table() {
+    const name = cur === 'agent' ? 'the agent' : PEOPLE[cur].name;
+    $('#who').textContent = cur === 'agent' ? 'the loan agent' : PEOPLE[cur].name;
+    $('#sh-who').textContent = cur === 'agent' ? '—' : PEOPLE[cur].name;
+    const res = LOANS.map(l => ({ l, r: evaluate(cur, l) }));
+    $('#rows').innerHTML = res.map(({ l, r }) => `
+      <tr class="${r.read ? '' : 'none'}" data-bu="${l.bu}" data-tip="${esc(`<b>${l.id}</b> · ${BU_NAME[l.bu]} · owned by ${PEOPLE[l.owner].name}<br>${r.read ? (r.write ? 'Can open and edit.' : 'Can open, read only.') : 'No access.'} ${r.why.join('. ')}.${r.read && !r.attach && cur !== 'agent' ? ' Attaching needs Append on Note + Append To on this loan.' : ''}${r.read && !r.pan ? ' PAN masked: not in the KYC profile.' : ''}`)}">
+        <td><b>${l.id}</b></td><td>${BU_NAME[l.bu]}</td><td>${PEOPLE[l.owner].name}</td>
+        <td>${mark(r.read)}</td><td>${mark(r.write)}</td><td>${mark(r.attach)}</td>
+        <td class="sp-pan">${!r.read ? '—' : r.pan ? l.pan : maskPan(l.pan)}</td>
+        <td class="sp-why">${r.why.join('<br>')}${r.read && !r.attach && cur !== 'agent' ? attachWhy(r) : ''}</td>
+        <td class="sp-sh">${cur === 'agent' ? '' : `<input type="checkbox" data-share="${l.id}"${S[cur].shares.includes(l.id) ? ' checked' : ''} aria-label="Share ${l.id}">`}</td>
+      </tr>`).join('');
+    document.querySelectorAll<HTMLInputElement>('[data-share]').forEach(cb => cb.onchange = () => {
+      const sh = S[cur].shares; const id = cb.dataset.share!;
+      cb.checked ? sh.push(id) : sh.splice(sh.indexOf(id), 1); render();
+    });
+    const seen = res.filter(x => x.r.read).length, edit = res.filter(x => x.r.write).length, att = res.filter(x => x.r.attach).length, pan = res.filter(x => x.r.read && x.r.pan).length;
+    const sum = $('#summary');
+    const leak = cur === 'agent' && res.some(x => x.r.read && x.l.bu === 'del');
+    sum.className = 'sp-summary' + (leak ? ' bad' : '');
+    sum.textContent = leak
+      ? `Priya asked, and the agent answered with Delhi loans she was never allowed to see. ${seen} of 8 loans and every PAN exposed.`
+      : `${name[0].toUpperCase() + name.slice(1)} can open ${seen} of 8 loans, edit ${edit}, attach documents to ${att}, and see the PAN on ${pan}.`;
+    // BU highlight
+    const home = cur === 'agent' ? (S.agent.identity === 'maker' ? 'root' : 'hyd') : PEOPLE[cur].bu;
+    document.querySelectorAll<HTMLElement>('.sp-bu').forEach(b => {
+      b.classList.toggle('home', b.dataset.bu === home);
+      b.classList.toggle('reach', res.some(x => x.r.read && x.l.bu === b.dataset.bu));
+    });
+  }
+  function attachWhy(r: Res): string {
+    const s = S[cur];
+    const miss: string[] = [];
+    if (!s.appendNote) miss.push('Append on Note');
+    if (!r.attach && s.appendNote) miss.push('Append To on this loan');
+    return miss.length ? `<br><i>Can't attach: missing ${miss.join(' and ')}</i>` : '';
+  }
+
+  const CH = [
+    { t: "Priya can't attach a salary slip to her own loans. Fix it with the smallest change.",
+      hint: 'Attaching needs Append on the note and Append To on the loan. She already has Append on Note. Which level of Append To is enough for her own loans?',
+      ok: 'Append To at User level is enough for her own loans. Write was never the problem.',
+      test: () => ['LN-1001', 'LN-1002'].every(id => evaluate('priya', LOANS.find(l => l.id === id)!).attach) && S.priya.write === 'user' && ['user', 'bu'].includes(S.priya.appendTo) },
+    { t: 'Meena, the South regional manager, sees nothing. She must read every South loan (Hyderabad and Chennai), but no Delhi loans.',
+      hint: "She sits in the South Region BU, which owns no loans itself. Which access level reaches her BU and everything below it? (Hierarchy alone misses the team's loan.)",
+      ok: 'Parent: Child BU from South Region covers Hyderabad and Chennai, and stops at Delhi.',
+      test: () => LOANS.every(l => evaluate('meena', l).read === (l.bu !== 'del')) },
+    { t: 'The PAN must be visible only to Kiran in KYC. Nobody else, including the agent.',
+      hint: "Column security is separate from seeing the loan. Check every person's KYC profile setting, and think about what the agent runs as.",
+      ok: 'Only the KYC profile reads PAN. Hiding the field on a form would never have done this.',
+      test: () => S.kiran.kyc && !S.priya.kyc && !S.ravi.kyc && !S.meena.kyc && S.agent.identity === 'user' && LOANS.some(l => evaluate('kiran', l).read) },
+    { t: 'Priya asked the loan agent about missed EMIs, and it showed her Delhi loans. Fix it.',
+      hint: 'Pick the Loan agent and look at which identity it uses for Dataverse.',
+      ok: "The agent now acts as Priya, so it can never show more than she can see.",
+      test: () => S.agent.identity === 'user' && !LOANS.some(l => l.bu === 'del' && evaluate('agent', l).read) },
+    { t: 'Priya must edit LN-1005, owned by the Underwriting team, without raising her Write level above User.',
+      hint: 'Two ways: share that one loan with her, or make her a member of the team that owns it. Which one scales when she joins underwriting for good?',
+      ok: 'Done. If she works underwriting cases every day, team membership beats sharing: no extra share rows, and access follows the team.',
+      test: () => S.priya.write === 'user' && evaluate('priya', LOANS.find(l => l.id === 'LN-1005')!).write },
+  ];
+  function challenges() {
+    $('#challenges').innerHTML = CH.map(c => {
+      const done = c.test();
+      return `<li class="${done ? 'done' : ''}"><b>${c.t}</b>${done ? `<div class="sp-ok">${c.ok}</div>` : `<details><summary>Hint</summary>${c.hint}</details>`}</li>`;
+    }).join('');
+  }
+
+  function render() { table(); challenges(); }
+  // tooltips: hover on desktop, tap on touch
+  const tip = $('#tip');
+  let pinned: HTMLElement | null = null;
+  function showTip(el: HTMLElement) {
+    tip.innerHTML = el.dataset.tip || ''; tip.hidden = false;
+    const r = el.getBoundingClientRect(); const w = Math.min(300, window.innerWidth - 24);
+    tip.style.maxWidth = w + 'px';
+    let x = r.left + window.scrollX + (el.tagName === 'TR' ? 40 : -10);
+    x = Math.max(12, Math.min(x, window.scrollX + window.innerWidth - w - 12));
+    tip.style.left = x + 'px'; tip.style.top = (r.bottom + window.scrollY + 8) + 'px';
+    if (el.tagName === 'TR') { el.classList.add('hl'); document.querySelectorAll<HTMLElement>('.sp-bu').forEach(b => b.classList.toggle('pulse', b.dataset.bu === el.dataset.bu)); }
+  }
+  function hideTip() {
+    tip.hidden = true; document.querySelectorAll('.hl').forEach(e => e.classList.remove('hl'));
+    document.querySelectorAll('.sp-bu.pulse').forEach(e => e.classList.remove('pulse'));
+  }
+  const tipTarget = (e: Event) => (e.target as HTMLElement).closest?.('[data-tip]') as HTMLElement | null;
+  document.addEventListener('mouseover', e => { if (pinned) return; const t = tipTarget(e); t ? showTip(t) : hideTip(); });
+  document.addEventListener('focusin', e => { const t = tipTarget(e); if (t) showTip(t); });
+  document.addEventListener('focusout', () => { if (!pinned) hideTip(); });
+  document.addEventListener('click', e => {
+    const t = tipTarget(e);
+    if ((e.target as HTMLElement).closest('input,select,button')) return;
+    if (t && t !== pinned) { pinned = t; hideTip(); showTip(t); } else { pinned = null; hideTip(); }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-u]').forEach(b => b.onclick = () => {
+    cur = b.dataset.u as Uid;
+    document.querySelectorAll('[data-u]').forEach(x => x.classList.toggle('on', x === b));
+    panel(); render();
+  });
+  ($('#hier') as HTMLInputElement).onchange = e => { hier = (e.target as HTMLInputElement).checked; $('#hier-t').textContent = hier ? 'on' : 'off'; render(); };
+  $('#reset').onclick = () => { S = DEFAULTS(); hier = false; ($('#hier') as HTMLInputElement).checked = false; $('#hier-t').textContent = 'off'; panel(); render(); };
+  panel(); render();
+</script>
+</Base>

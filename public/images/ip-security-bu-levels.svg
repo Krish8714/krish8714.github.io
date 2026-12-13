@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" font-family="Inter,Segoe UI,system-ui,sans-serif">
+  <rect x="2" y="2" width="896" height="466" rx="22" fill="#ffffff" stroke="#e4e7e3" stroke-width="2"/>
+  <text x="30" y="42" font-size="20" font-weight="800" fill="#1d2623">How far does Priya's access reach?</text>
+  <text x="30" y="66" font-size="13.5" fill="#4b5a55">Priya is a loan officer in the Hyderabad business unit. The same privilege reaches further at each access level.</text>
+
+  <!-- reach bands -->
+  <rect x="24" y="88" width="560" height="362" rx="18" fill="#e7eff7" stroke="#1d4f7a" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <rect x="44" y="192" width="350" height="246" rx="16" fill="#d6e6f4" stroke="#1d4f7a" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <rect x="64" y="290" width="150" height="136" rx="14" fill="#fde9d3" stroke="#e08a2c" stroke-width="1.8"/>
+  <rect x="80" y="372" width="118" height="42" rx="10" fill="#e08a2c"/>
+
+  <g font-weight="700" text-anchor="middle">
+    <!-- tree nodes -->
+    <rect x="234" y="104" width="130" height="44" rx="10" fill="#1d4f7a"/>
+    <text x="299" y="131" font-size="14" fill="#fff">Bank (root)</text>
+    <rect x="149" y="206" width="130" height="44" rx="10" fill="#fff" stroke="#1d4f7a" stroke-width="1.8"/>
+    <text x="214" y="233" font-size="14" fill="#1d2623">South Region</text>
+    <rect x="419" y="206" width="130" height="44" rx="10" fill="#fff" stroke="#1d4f7a" stroke-width="1.8"/>
+    <text x="484" y="233" font-size="14" fill="#1d2623">North Region</text>
+    <rect x="74" y="300" width="130" height="44" rx="10" fill="#fff" stroke="#e08a2c" stroke-width="2"/>
+    <text x="139" y="327" font-size="14" fill="#1d2623">Hyderabad</text>
+    <rect x="244" y="300" width="130" height="44" rx="10" fill="#fff" stroke="#1d4f7a" stroke-width="1.8"/>
+    <text x="309" y="327" font-size="14" fill="#1d2623">Chennai</text>
+    <rect x="419" y="300" width="130" height="44" rx="10" fill="#fff" stroke="#1d4f7a" stroke-width="1.8"/>
+    <text x="484" y="327" font-size="14" fill="#1d2623">Delhi</text>
+    <text x="139" y="398" font-size="13" fill="#fff">Priya's loans</text>
+  </g>
+  <g stroke="#7b8a85" stroke-width="1.8" fill="none">
+    <path d="M299 148 L299 175 L214 175 L214 206"/>
+    <path d="M299 175 L484 175 L484 206"/>
+    <path d="M214 250 L214 275 L139 275 L139 300"/>
+    <path d="M214 275 L309 275 L309 300"/>
+    <path d="M484 250 L484 300"/>
+  </g>
+
+  <!-- legend -->
+  <g font-size="13.5">
+    <rect x="612" y="104" width="22" height="22" rx="6" fill="#e08a2c"/>
+    <text x="646" y="120" font-weight="700" fill="#1d2623">User</text>
+    <text x="646" y="139" fill="#4b5a55">Only rows she owns (or shared /</text>
+    <text x="646" y="156" fill="#4b5a55">owned by her teams)</text>
+
+    <rect x="612" y="180" width="22" height="22" rx="6" fill="#fde9d3" stroke="#e08a2c" stroke-width="1.8"/>
+    <text x="646" y="196" font-weight="700" fill="#1d2623">Business Unit</text>
+    <text x="646" y="215" fill="#4b5a55">Every row in Hyderabad</text>
+
+    <rect x="612" y="240" width="22" height="22" rx="6" fill="#d6e6f4" stroke="#1d4f7a" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="646" y="256" font-weight="700" fill="#1d2623">Parent: Child BU</text>
+    <text x="646" y="275" fill="#4b5a55">Her BU and everything below it.</text>
+    <text x="646" y="292" fill="#4b5a55">For Meena in South Region:</text>
+    <text x="646" y="309" fill="#4b5a55">Hyderabad + Chennai, not Delhi</text>
+
+    <rect x="612" y="334" width="22" height="22" rx="6" fill="#e7eff7" stroke="#1d4f7a" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="646" y="350" font-weight="700" fill="#1d2623">Organization</text>
+    <text x="646" y="369" fill="#4b5a55">Every row in the environment</text>
+
+    <text x="612" y="414" font-size="13" font-style="italic" fill="#7b8a85">Typical: Read at BU, Write at User.</text>
+    <text x="612" y="433" font-size="13" font-style="italic" fill="#7b8a85">See the branch, change only your own.</text>
+  </g>
+</svg>

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" font-family="Inter,Segoe UI,system-ui,sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e08a2c"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7b8a85"/></marker>
+  </defs>
+  <rect x="2" y="2" width="896" height="426" rx="22" fill="#ffffff" stroke="#e4e7e3" stroke-width="2"/>
+  <text x="30" y="42" font-size="20" font-weight="800" fill="#1d2623">"Can Priya open this loan?" How Dataverse decides</text>
+  <text x="30" y="66" font-size="13.5" fill="#4b5a55">Any one of the four paths is enough. Nothing ever takes access away. Then column security filters what she sees.</text>
+
+  <g text-anchor="middle" font-weight="700" font-size="14">
+    <rect x="30" y="180" width="140" height="70" rx="12" fill="#1d4f7a"/>
+    <text x="100" y="210" fill="#fff">Priya opens</text><text x="100" y="230" fill="#fff">loan LN-1006</text>
+
+    <rect x="240" y="92" width="250" height="56" rx="12" fill="#e7eff7" stroke="#1d4f7a" stroke-width="1.6"/>
+    <text x="365" y="116" fill="#1d2623">1. Her roles</text>
+    <text x="365" y="135" font-size="12" font-weight="500" fill="#4b5a55">do privilege + access level reach it?</text>
+
+    <rect x="240" y="160" width="250" height="56" rx="12" fill="#e7eff7" stroke="#1d4f7a" stroke-width="1.6"/>
+    <text x="365" y="184" fill="#1d2623">2. Her teams</text>
+    <text x="365" y="203" font-size="12" font-weight="500" fill="#4b5a55">does her team own it, or have a role?</text>
+
+    <rect x="240" y="228" width="250" height="56" rx="12" fill="#e7eff7" stroke="#1d4f7a" stroke-width="1.6"/>
+    <text x="365" y="252" fill="#1d2623">3. Sharing</text>
+    <text x="365" y="271" font-size="12" font-weight="500" fill="#4b5a55">shared with her or her team?</text>
+
+    <rect x="240" y="296" width="250" height="56" rx="12" fill="#e7eff7" stroke="#1d4f7a" stroke-width="1.6"/>
+    <text x="365" y="320" fill="#1d2623">4. Hierarchy</text>
+    <text x="365" y="339" font-size="12" font-weight="500" fill="#4b5a55">does the owner report to her?</text>
+
+    <rect x="560" y="150" width="140" height="70" rx="12" fill="#eefaf2" stroke="#2e8b57" stroke-width="2"/>
+    <text x="630" y="180" fill="#1d6b42">Any yes?</text><text x="630" y="200" font-size="12.5" font-weight="500" fill="#1d6b42">She can open it</text>
+
+    <rect x="560" y="262" width="140" height="70" rx="12" fill="#fde8e8" stroke="#c0392b" stroke-width="2"/>
+    <text x="630" y="292" fill="#7a1f1f">All no?</text><text x="630" y="312" font-size="12.5" font-weight="500" fill="#7a1f1f">Access denied</text>
+
+    <rect x="740" y="150" width="140" height="70" rx="12" fill="#fde9d3" stroke="#e08a2c" stroke-width="2"/>
+    <text x="810" y="176" fill="#1d2623">Column security</text>
+    <text x="810" y="196" font-size="12" font-weight="500" fill="#4b5a55">PAN shown only</text>
+    <text x="810" y="211" font-size="12" font-weight="500" fill="#4b5a55">to the KYC profile</text>
+  </g>
+
+  <g stroke="#e08a2c" stroke-width="2.2" fill="none" marker-end="url(#a)">
+    <path d="M170 205 C205 205 205 120 238 120"/>
+    <path d="M170 210 C205 210 205 188 238 188"/>
+    <path d="M170 220 C205 220 205 256 238 256"/>
+    <path d="M170 228 C205 228 205 324 238 324"/>
+    <path d="M490 120 C530 120 525 175 558 178"/>
+    <path d="M490 188 L558 188"/>
+    <path d="M490 256 C525 256 525 200 558 198"/>
+    <path d="M490 324 C525 324 525 210 558 208"/>
+    <path d="M700 185 L738 185"/>
+  </g>
+  <path d="M630 220 L630 260" stroke="#7b8a85" stroke-width="1.8" stroke-dasharray="5 4" fill="none" marker-end="url(#g)"/>
+
+  <text x="30" y="395" font-size="13" fill="#4b5a55">Fastest way to find which path applies: open the record and use <tspan font-weight="700" fill="#1d2623">Check access</tspan> for that user.</text>
+</svg>

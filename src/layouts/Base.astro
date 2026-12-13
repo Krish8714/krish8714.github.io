@@ -38,7 +38,7 @@ const is = (p: string) => path.startsWith(url(p)) ? 'page' : undefined;
       <a class="brand" href={url('/')}><img class="brand-mark" src={url('/mark.svg')} alt="" width="36" height="36" /><span class="brand-text"><span class="bt-line"><b>DATRIS</b> <span>LABS</span></span><small>Innovation meets people</small></span></a>
       <nav class="nav" aria-label="Main">
         <a href={url('/series/')} aria-current={is('/series')}>Series</a>
-        <a href={url('/playground/')} aria-current={is('/playground')}>Playground</a>
+        <a href={url('/playground/')} aria-current={is('/playground') || is('/security-playground')}>Playground</a>
         <a href="https://datris.tech/training.html">Training</a>
         <a href={url('/mentoring/')} aria-current={is('/mentoring')}>Mentoring</a>
         <a href={url('/about/')} aria-current={is('/about')}>About</a>
