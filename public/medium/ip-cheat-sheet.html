@@ -10,76 +10,34 @@ href="https://krish8714.github.io/downloads/d365-interview-prep-cheat-sheet.pdf"
 <h2 id="whats-inside">What's inside</h2>
 <p>The pages follow the order you'd learn Dynamics CRM, so you can read
 it front to back the week before an interview.</p>
-<table>
-<thead>
-<tr class="header">
-<th>Pages</th>
-<th>Topic</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>1</td>
-<td>Dataverse basics: the 4 layers, Power Platform, relationships,
-solutions</td>
-</tr>
-<tr class="even">
-<td>2</td>
-<td>Calculated and rollup fields, with the rollup state codes</td>
-</tr>
-<tr class="odd">
-<td>3</td>
-<td>Security model: four layers, access levels, the 8 privileges,
-hierarchy security</td>
-</tr>
-<tr class="even">
-<td>4</td>
-<td>Processes and workflows: BPF limits, workflow steps, scope</td>
-</tr>
-<tr class="odd">
-<td>5–6</td>
-<td>Power Automate: flow types, the Dataverse trigger, error handling,
-limits, which tool when</td>
-</tr>
-<tr class="even">
-<td>7–9</td>
-<td>Business rules and JavaScript: the Client API, lookups, registering
-scripts, debugging</td>
-</tr>
-<tr class="odd">
-<td>10–12</td>
-<td>The C# you need for plugins: types, null-safe reads, LINQ,
-exceptions, the rules interviewers test</td>
-</tr>
-<tr class="even">
-<td>13–14</td>
-<td>SDK basics and querying: QueryExpression vs QueryByAttribute vs
-FetchXML</td>
-</tr>
-<tr class="odd">
-<td>15–16</td>
-<td>The Web API: CRUD by HTTP verb, query options, getting a token,
-batches, error codes and limits</td>
-</tr>
-<tr class="even">
-<td>17–19</td>
-<td>Plugins: the execution pipeline, images, context, configuration,
-registering and debugging</td>
-</tr>
-<tr class="odd">
-<td>20</td>
-<td>Custom workflow activities and impersonation</td>
-</tr>
-<tr class="even">
-<td>21</td>
-<td>Integration: Azure Functions patterns, SSIS, Azure Data Factory</td>
-</tr>
-<tr class="odd">
-<td>22</td>
-<td>CI/CD for Power Platform solutions with Azure DevOps</td>
-</tr>
-</tbody>
-</table>
+<ul>
+<li><strong>Page 1:</strong> Dataverse basics: the 4 layers, Power
+Platform, relationships, solutions</li>
+<li><strong>Page 2:</strong> Calculated and rollup fields, with the
+rollup state codes</li>
+<li><strong>Page 3:</strong> Security model: four layers, access levels,
+the 8 privileges, hierarchy security</li>
+<li><strong>Page 4:</strong> Processes and workflows: BPF limits,
+workflow steps, scope</li>
+<li><strong>Pages 5–6:</strong> Power Automate: flow types, the
+Dataverse trigger, error handling, limits, which tool when</li>
+<li><strong>Pages 7–9:</strong> Business rules and JavaScript: the
+Client API, lookups, registering scripts, debugging</li>
+<li><strong>Pages 10–12:</strong> The C# you need for plugins: types,
+null-safe reads, LINQ, exceptions, the rules interviewers test</li>
+<li><strong>Pages 13–14:</strong> SDK basics and querying:
+QueryExpression vs QueryByAttribute vs FetchXML</li>
+<li><strong>Pages 15–16:</strong> The Web API: CRUD by HTTP verb, query
+options, getting a token, batches, error codes and limits</li>
+<li><strong>Pages 17–19:</strong> Plugins: the execution pipeline,
+images, context, configuration, registering and debugging</li>
+<li><strong>Page 20:</strong> Custom workflow activities and
+impersonation</li>
+<li><strong>Page 21:</strong> Integration: Azure Functions patterns,
+SSIS, Azure Data Factory</li>
+<li><strong>Page 22:</strong> CI/CD for Power Platform solutions with
+Azure DevOps</li>
+</ul>
 <h2 id="notes-that-changed-since-i-first-wrote-them">Notes that changed
 since I first wrote them</h2>
 <p>Some of my handwritten notes were written for an older platform. The
@@ -92,11 +50,11 @@ automation. Real-time workflows are still supported, but don't start new
 classic workflows.</li>
 <li><strong>Custom APIs</strong> have replaced Actions for new
 work.</li>
-<li><strong>Xrm.Page is deprecated.</strong> Use
-<code>formContext</code>, passed in through the execution context.</li>
+<li><strong>Xrm.Page is deprecated.</strong> Use formContext, passed in
+through the execution context.</li>
 <li><strong>Impersonation</strong> inside plugins is
-<code>factory.CreateOrganizationService(userId)</code>, not the old
-proxy's <code>CallerId</code>.</li>
+factory.CreateOrganizationService(userId), not the old proxy's
+CallerId.</li>
 </ul>
 <p>Every limit on the sheet (plugin timeout, rollup schedule, Power
 Automate pagination, service protection limits, BPF limits) was checked
