@@ -69,7 +69,7 @@ export const SERIES: Series[] = [
     title: 'Dynamics 365 Interview Prep: From Basics to Architect',
     tagline: 'Answer the question, then answer the next three.',
     description: 'Five levels of real interview questions for Dynamics 365 and Power Platform roles: fundamentals, developer, senior, the project round, and the extremely hard scenarios that decide architect offers.',
-    plannedParts: 14,
+    plannedParts: 15,
     introOffset: 1,
     outline: [
       'Introduction',
@@ -86,6 +86,7 @@ export const SERIES: Series[] = [
       'Level 4 · Project round: 45 questions',
       'Level 5 · Extreme: Architect design scenarios',
       'Level 5 · Extreme: Full mock interview',
+      'Bonus · Cheat sheet: 22 pages, Dataverse to CI/CD',
     ],
   },
   {
