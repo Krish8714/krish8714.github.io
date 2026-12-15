@@ -1,6 +1,6 @@
 ---
 title: "The Dynamics 365 Interview Prep Cheat Sheet: 22 Pages, Dataverse to CI/CD"
-description: "My handwritten interview notes, turned into a free 22-page cheat sheet in the order you learn Dynamics CRM: Dataverse, security, Power Automate, JavaScript, C#, querying, the Web API, plugins, integration and CI/CD. Plus 12 questions to test yourself."
+description: "My handwritten interview notes, turned into a 22-page cheat sheet in the order you learn Dynamics CRM: Dataverse, security, Power Automate, JavaScript, C#, querying, the Web API, plugins, integration and CI/CD. Plus 12 questions to test yourself."
 series: dynamics-365-interview-prep
 part: 15
 label: "Bonus · Cheat sheet"
@@ -12,7 +12,9 @@ linkedin: https://www.linkedin.com/feed/update/urn:li:ugcPost:753855801270634905
 
 *A bonus for Dynamics 365 Interview Prep: From Basics to Architect. I've worked with Dynamics CRM for 8.5 years, and before every interview I still go back to one notebook. This is that notebook, cleaned up and brought up to date.*
 
-**Download the cheat sheet (PDF, 24 pages):** [Dynamics 365 Interview Prep Cheat Sheet](/downloads/d365-interview-prep-cheat-sheet.pdf)
+**Free preview (PDF, 6 pages):** [Dynamics 365 Interview Prep Cheat Sheet, preview](/downloads/d365-interview-prep-cheat-sheet.pdf)
+
+**Full cheat sheet (all 22 pages + 12 interview questions):** [₹19 on Topmate](https://topmate.io/karthik.ithakota/2460840)
 
 ## What's inside
 
@@ -48,7 +50,7 @@ Every limit on the sheet (plugin timeout, rollup schedule, Power Automate pagina
 
 ## Test yourself: 12 questions interviewers ask
 
-The last page lists these, with the page that holds each answer.
+The full cheat sheet lists these on its last page, with the page that holds each answer.
 
 1. Which plugin stage lets you change a value without an extra Update call? *(p.17)*
 2. Why is there no pre-image on Create? *(p.17)*
