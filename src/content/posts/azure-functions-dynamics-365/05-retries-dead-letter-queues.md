@@ -7,6 +7,19 @@ pubDate: 2026-11-21
 cover: /covers/azure-part5.webp
 tags: [Azure Functions, Dataverse, Dynamics 365]
 linkedin: "https://www.linkedin.com/pulse/part-5-when-things-fail-retries-dead-letter-queues-karthik-ithakota-92ruf/"
+faq:
+  - q: "What is the difference between a transient failure and a poison message?"
+    a: "A transient failure is temporary, like a timeout or the credit bureau being down, and may succeed if retried later. A poison message will never succeed, for example because its data is invalid. Retry transient failures with a growing delay, and dead-letter poison messages at once with a clear reason."
+  - q: "When does a Service Bus message go to the dead-letter queue?"
+    a: "With peek-lock, a message whose processing fails is released and delivered again, and its delivery count goes up. When the count passes the queue's max delivery count, Service Bus moves it to the dead-letter queue. Your code can also dead-letter a message directly, with a reason, when it knows retrying won't help."
+  - q: "Why can abandoning a message make an outage worse?"
+    a: "An abandoned message is redelivered immediately, so all its retries are used up in seconds, long before the downstream system recovers, and everything ends up in the dead-letter queue. Delaying the retry gives the outage time to clear."
+  - q: "Service Bus delivers at least once. How do you stop the same loan being processed twice?"
+    a: "Save an idempotency key with the result, such as the operation or loan ID, and check it before doing the work. If the key is already there, complete the message without repeating the work."
+  - q: "What status code should a webhook-triggered Function return?"
+    a: "200 or 204 when it succeeded. Return 503 for a temporary problem so the async system job is retried. For invalid data that will never succeed, don't return an error that makes it retry forever: return 200 and record the problem, for example in an Integration Error row, so a person sees it."
+  - q: "How do you recover after many messages were dead-lettered during an outage?"
+    a: "Fix the cause first, then replay the messages from the dead-letter queue to the main queue. Idempotency checks make sure messages that were already processed are skipped."
 ---
 
 *📚 This is Part 5 of my series "Azure Functions with Dynamics 365". New here? Start with* [*Part 1*](/posts/azure-functions-dynamics-365/01-beginner-tutorial/)*, or read the previous one:* [*Part 4: Webhooks vs Service Bus for Dataverse events*](/posts/azure-functions-dynamics-365/04-webhooks-vs-service-bus/)*.*

@@ -6,6 +6,17 @@ part: 1
 pubDate: 2026-11-20
 cover: /covers/plugins-part1.png
 tags: [Dataverse, Plugins, Dynamics 365]
+faq:
+  - q: "Why might a column be missing from the Target on an Update?"
+    a: "On Update, the Target only holds the columns being changed. A missing column means it isn't changing, not that it is empty. Use GetAttributeValue instead of the indexer, and read unchanged values from a pre-image."
+  - q: "How do you change a plugin's threshold without a new release?"
+    a: "Read it from the step's unsecure configuration in the plugin's constructor. Configuration passed to the constructor is the one kind of class-level data that is safe in a shared plugin instance, so the business can change the value without a build or deployment."
+  - q: "A data migration is blocked by a validation plugin. Should you disable the plugin?"
+    a: "No. Send the migration requests with the BypassBusinessLogicExecution option (CustomSync, CustomAsync), which skips custom plugins and workflows for those requests only, while every other user is still validated."
+  - q: "Why must plugin classes be stateless?"
+    a: "Dataverse creates the plugin class once and reuses that instance for many saves at the same time. Data stored in class fields can leak between requests, so keep execution data in local variables and only read-only configuration in fields."
+  - q: "A plugin rejects valid records only in production. How do you investigate?"
+    a: "Start with the plugin trace log, with one trace line per run showing what the plugin saw. Then compare the step registration, images, configuration and roles between environments, and replay the failure with the Plugin Profiler if needed."
 ---
 
 *Part 1 of my series, Dataverse Plugins: Built for Production. In Part 3B of my Real-World Series I promised: "Next up: building your first plugin." Here it is, and it grew into a series.*
