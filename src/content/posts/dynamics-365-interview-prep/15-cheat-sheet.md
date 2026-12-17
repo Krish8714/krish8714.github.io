@@ -14,7 +14,9 @@ linkedin: https://www.linkedin.com/feed/update/urn:li:ugcPost:753855801270634905
 
 **Free preview (PDF, 6 pages):** [Dynamics 365 Interview Prep Cheat Sheet, preview](/downloads/d365-interview-prep-cheat-sheet.pdf)
 
-**Full cheat sheet (all 22 pages + 12 interview questions):** [₹19 on Topmate](https://topmate.io/karthik.ithakota/2460840)
+**Full cheat sheet (all 22 pages + 12 interview questions, plus bonus pages on PCF and on environment variables and connection references):** [₹49 on Topmate](https://topmate.io/karthik.ithakota/2460840)
+
+**Want every answer, not just the notes?** The [Dynamics 365 Interview Question Bank](https://topmate.io/karthik.ithakota/2464169) has 286 questions with model answers, follow-ups and traps, from fundamentals to architect level: ₹249 on Topmate.
 
 ## What's inside
 
