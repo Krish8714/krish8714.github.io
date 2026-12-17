@@ -28,7 +28,14 @@ const faqLd = faq.length >= 3 ? {
 } : undefined;
 const ld = {
   '@context': 'https://schema.org', '@type': 'TechArticle', headline: d.title, description: d.description,
-  datePublished: d.pubDate.toISOString(), author: { '@type': 'Person', name: site.name, url: site.linkedin },
+  datePublished: d.pubDate.toISOString(), author: {
+    '@type': 'Person', name: site.name, url: 'https://datris.tech/about.html',
+    jobTitle: 'Dynamics 365 & Power Platform Solution Architect',
+    worksFor: { '@type': 'Organization', name: 'DATRIS Tech', url: 'https://datris.tech/' },
+    hasCredential: ['Microsoft Certified: Power Platform Solution Architect Expert', 'Microsoft Certified: Agentic AI Business Solutions Architect Expert', 'Microsoft Certified: Power Platform Developer Associate'],
+    sameAs: [site.linkedin, 'https://github.com/Krish8714', 'https://datris.tech/', 'https://topmate.io/karthik.ithakota', 'https://www.xrmtoolbox.com/plugins/Krish8714.DataverseHealthCheck/'],
+  },
+  publisher: { '@type': 'Organization', name: 'DATRIS Tech', url: 'https://datris.tech/', logo: { '@type': 'ImageObject', url: 'https://datris.tech/assets/logo-mark.png' } },
   image: d.cover ? new URL(url(d.cover), Astro.site).href : undefined,
   isPartOf: { '@type': 'CreativeWorkSeries', name: series.title }, keywords: d.tags.join(', '),
 };
