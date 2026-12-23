@@ -288,10 +288,11 @@ One rule ties it together: **Dataverse publishes, Azure delivers.** Keep the sav
 
 Real systems also push data back in: an ERP sending invoices, a payment gateway confirming payments, a partner sending applications. The next parts cover that direction:
 
-- **Part 7:** an HTTP-triggered Function that upserts into Dataverse with alternate keys
-- **Part 8:** bulk inbound with UpsertMultiple, inside the service protection limits
-- **Part 9:** a secure API for partners: API Management, validation and idempotency
-- **Part 10:** scheduled sync with timer triggers and delta tracking
+- **Part 7:** [the two gates every inbound call must pass: 401 vs 403](/posts/azure-functions-dynamics-365/07-token-valid-401-403/)
+- **Part 8:** an HTTP-triggered Function that upserts into Dataverse with alternate keys
+- **Part 9:** bulk inbound with UpsertMultiple, inside the service protection limits
+- **Part 10:** a secure API for partners: API Management, validation and idempotency
+- **Part 11:** scheduled sync with timer triggers and delta tracking
 
 ---
 
