@@ -1,0 +1,266 @@
+<!doctype html><html><head><meta name="robots" content="noindex"><meta charset="utf-8"><title>The Token Was Valid. Dataverse Still Said No: 401 vs 403</title></head><body><h1>The Token Was Valid. Dataverse Still Said No: 401 vs 403</h1>
+<p><em>Part 7 of “Azure Functions with Dynamics 365”, and the first of
+the inbound parts.</em></p>
+<blockquote>
+<p><strong>Entra ID authenticates who you are. Dataverse authorizes what
+you can do.</strong></p>
+</blockquote>
+<h2 id="the-failing-call">The failing call</h2>
+<p>Parts 1 to 6 sent events out of Dataverse. From this part on, data
+comes in: an ERP sending invoices, a payment gateway confirming
+payments, a partner sending loan applications. Every one of those calls
+has to log in to Dataverse first, so that’s where inbound starts.</p>
+<p>At LoanHub, a developer is testing the new partner integration in
+Postman before writing any Function code. The token request returns
+<strong>200 OK</strong>. The Client ID is right. The secret is
+right.</p>
+<p>The Dataverse Web API returns <strong>401 Unauthorized</strong>.</p>
+<p>They fix the token, send the request again, and now it says
+<strong>403 Forbidden</strong>.</p>
+<p>What do you check next? Most people start regenerating secrets and
+changing headers at random. This part gives you an order to check things
+in instead.</p>
+<p>The caller here is Postman, but nothing changes when it’s an Azure
+Function using client credentials or a managed identity (Part 6). The
+same two gates decide whether the call gets in.</p>
+<h2 id="the-two-gates">The two gates</h2>
+<p>With most APIs, a valid token is the end of the story. Dataverse is
+different. Every service-to-service call has to pass two separate
+gates:</p>
+<ul>
+<li><strong>Gate 1, Authentication (Microsoft Entra ID).</strong> Entra
+ID checks who the caller is and issues a token for one specific
+environment.</li>
+<li><strong>Gate 2, Authorization (Dataverse).</strong> Dataverse then
+checks whether that caller exists inside this environment as an
+application user, and whether its security role allows this action on
+this table.</li>
+</ul>
+<p><img
+src="https://krish8714.github.io/images/azure-part7-two-gates.png"
+alt="The two gates every call into Dataverse must pass: Entra ID authentication (401) and Dataverse authorization (403)" /></p>
+<p>The status code tells you which gate stopped you:</p>
+<ul>
+<li><strong>401</strong> means you never got past Gate 1. The token is
+wrong for this environment.</li>
+<li><strong>403</strong> means the token was accepted, but Dataverse
+won’t let this caller do this action.</li>
+</ul>
+<p>Once you read errors this way, you stop guessing and start checking
+in order.</p>
+<h2 id="gate-1-from-200-ok-to-401-unauthorized">Gate 1: from 200 OK to
+401 Unauthorized</h2>
+<p>A 200 OK from the token endpoint only proves that Entra ID accepted
+your Client ID and secret. It does not prove the token is meant for your
+Dynamics 365 environment.</p>
+<h3 id="step-1-decode-the-token-at-jwt.ms">Step 1: Decode the token at
+jwt.ms</h3>
+<p>Two values matter here, and people often mix them up:</p>
+<ul>
+<li><strong>Scope</strong> you send in the token request:
+<code>https://yourorg.crm.dynamics.com/.default</code></li>
+<li><strong>aud</strong> (audience) claim in the token you get back:
+<code>https://yourorg.crm.dynamics.com</code></li>
+</ul>
+<p>The <code>aud</code> must match the environment you’re calling,
+including the region (<code>crm</code>, <code>crm4</code>,
+<code>crm8</code> and so on). Also check:</p>
+<ul>
+<li><code>tid</code>: the token came from the right tenant</li>
+<li><code>exp</code>: the token hasn’t expired</li>
+<li><code>appid</code>: it’s the app registration you think it is</li>
+</ul>
+<p>A missing region digit, a token issued for Microsoft Graph, a token
+from the wrong tenant, or an expired token all give you 401.</p>
+<h3 id="step-2-check-what-postman-actually-sends">Step 2: Check what
+Postman actually sends</h3>
+<p>Open the Postman Console (Ctrl+Alt+C on Windows, Cmd+Alt+C on Mac)
+and resend the request. Look at the real URL and the real
+<code>Authorization: Bearer</code> header.</p>
+<ul>
+<li>Auth settings on the parent folder or collection can quietly replace
+your request-level token.</li>
+<li>Environment variables can carry a stale token, extra spaces, or the
+wrong org URL.</li>
+</ul>
+<p>When <code>aud</code> matches the environment and the header is
+clean, the 401 goes away.</p>
+<h2 id="gate-2-from-401-to-403-forbidden">Gate 2: from 401 to 403
+Forbidden</h2>
+<p>A 403 after a 401 is progress. You’re through Entra ID, and Dataverse
+is now the one saying no.</p>
+<h3 id="step-3-run-whoami-first">Step 3: Run WhoAmI first</h3>
+<pre><code>GET https://yourorg.api.crm.dynamics.com/api/data/v9.2/WhoAmI
+Authorization: Bearer &lt;token&gt;
+Accept: application/json
+OData-MaxVersion: 4.0
+OData-Version: 4.0</code></pre>
+<p>The result splits the problem in two.</p>
+<p><strong>WhoAmI fails: Dataverse doesn’t know this caller.</strong>
+The app is registered in Entra ID but has no application user in
+<em>this</em> environment. It’s the classic miss when moving from DEV to
+UAT: someone created the application user in DEV and never in UAT. Add
+it in the Power Platform admin center (Environment → Settings → Users +
+permissions → Application users), using the app’s <strong>Application
+(client) ID</strong>, and check it isn’t disabled.</p>
+<p><strong>WhoAmI succeeds, but the table call fails: the role is the
+problem.</strong> The caller exists, but its security role doesn’t cover
+what you’re doing. Read the error body. Dataverse names the exact
+privilege that’s missing, for example <code>prvReadAccount</code> or
+<code>prvCreateContact</code>. Add that privilege to a small custom role
+and assign it.</p>
+<h3 id="step-4-check-the-privilege-depth">Step 4: Check the privilege
+depth</h3>
+<p>A role can have the right privilege at the wrong depth. With
+<strong>User</strong>-level Read, the application user only sees records
+it owns, so a query returns an empty list instead of an error. If the
+data “isn’t there”, check the depth before you check the data.</p>
+<h2 id="errors-that-look-similar-but-arent-auth-problems">Errors that
+look similar but aren’t auth problems</h2>
+<ul>
+<li><strong>404 Not Found:</strong> usually the wrong entity set name.
+The Web API uses the plural set name, so <code>accounts</code>, not
+<code>account</code>.</li>
+<li><strong>400 Bad Request:</strong> a malformed OData query or
+payload, such as a wrong column name in <code>$select</code> or
+<code>$filter</code>.</li>
+<li><strong>429 Too Many Requests:</strong> service protection limits.
+You’re authenticated and authorized; you’re just going too fast. Part 9
+covers this.</li>
+</ul>
+<p>Rule these out before you start changing app registrations.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Giving the application user System Administrator</strong> to
+make the 403 go away. It hides the real gap and leaves a powerful
+identity behind. Add the one privilege the error names.</li>
+<li><strong>Using the Object ID instead of the Application (client)
+ID</strong> when creating the application user.</li>
+<li><strong>Treating the scope and the <code>aud</code> as the same
+value.</strong> The scope ends in <code>/.default</code>; the
+<code>aud</code> doesn’t.</li>
+<li><strong>Creating the application user in one environment
+only.</strong> DEV, UAT and production each need their own.</li>
+<li><strong>Changing several things at once.</strong> Fix one gate,
+resend, read the new status code, then move on.</li>
+</ul>
+<h2 id="day-2-problems">Day-2 problems</h2>
+<ul>
+<li><strong>Worked yesterday, 401 today</strong>. Usual cause: The
+client secret expired, or a token was cached past its expiry. How to
+handle it: Check the secret’s expiry date in the app registration;
+better, move to a managed identity (Part 6).</li>
+<li><strong>401 only in one region’s environment</strong>. Usual cause:
+The scope uses <code>crm</code> but the environment is on
+<code>crm4</code> or <code>crm8</code>. How to handle it: Copy the
+environment URL from the Power Platform admin center, don’t type
+it.</li>
+<li><strong>Works in DEV, 403 in UAT</strong>. Usual cause: No
+application user in UAT, or it has a different role. How to handle it:
+Create the application user and the same role in every environment,
+ideally from a solution.</li>
+<li><strong>Query returns no records, no error</strong>. Usual cause:
+The role has User-level Read, so only owned records are visible. How to
+handle it: Raise the depth to Business Unit or Organization for that
+table, if the design allows it.</li>
+<li><strong>403 after a role change that “should have worked”</strong>.
+Usual cause: The role was edited in the wrong business unit, or the
+change hasn’t been picked up yet. How to handle it: Check which business
+unit the application user is in, and retest after a few minutes.</li>
+<li><strong>Postman works, the Function doesn’t</strong>. Usual cause:
+The Function uses a different identity (its managed identity) than
+Postman (a client secret). How to handle it: Decode the Function’s token
+too; each identity needs its own application user.</li>
+</ul>
+<h2 id="using-ai-with-this-part">Using AI with this part</h2>
+<p><strong>Where AI helps:</strong></p>
+<ul>
+<li>Reading <strong>decoded token claims</strong> (never the raw token)
+and telling you whether <code>aud</code>, tenant and expiry match your
+environment</li>
+<li>Reading a <strong>full error body</strong> and saying which gate
+failed and which privilege is missing</li>
+<li><strong>Comparing a working request with a failing one</strong>,
+header by header, from the Postman Console</li>
+</ul>
+<p><strong>Where it gets it wrong:</strong></p>
+<ul>
+<li>It often tells you to <strong>assign System Administrator</strong>
+because that “fixes” every 403. Ask for the smallest privilege the error
+names.</li>
+<li>It <strong>mixes up scope and <code>aud</code></strong>, the same
+mistake this part warns about.</li>
+<li>It suggests <strong>Azure roles</strong> for Dataverse access. Azure
+roles never give access to Dataverse data; the application user and its
+security role do.</li>
+<li>It assumes the <strong>default region</strong> in URLs. Check
+yours.</li>
+</ul>
+<p><strong>Simple rule:</strong> remove secrets, tokens and customer
+data before you paste anything, and let AI read the evidence while you
+walk the gates in order.</p>
+<h2 id="interview-questions">Interview questions</h2>
+<p><strong>1. A token request returns 200 OK, but the Dataverse Web API
+returns 401. What do you check?</strong></p>
+<p>Decode the token and check the <code>aud</code> claim against the
+environment URL, including the region, plus the tenant and expiry. Then
+check the actual header Postman or the client sends. A 200 from Entra ID
+only proves the credentials are valid, not that the token is for this
+environment.</p>
+<p><strong>2. What’s the difference between 401 and 403 from
+Dataverse?</strong></p>
+<p>401 means authentication failed: the token is missing, expired or for
+the wrong audience. 403 means the token was accepted, but the caller
+isn’t allowed: no application user in the environment, or a security
+role without the needed privilege.</p>
+<p><strong>3. How do you tell a missing application user apart from a
+missing privilege?</strong></p>
+<p>Call WhoAmI. If it fails, Dataverse doesn’t recognise the caller, so
+the application user is missing or disabled. If it succeeds but the
+table call fails, the user exists and the security role is the problem;
+the error body names the missing privilege.</p>
+<p><strong>4. What’s the difference between the scope and the
+<code>aud</code> claim?</strong></p>
+<p>The scope is what you ask for in the token request: the environment
+URL plus <code>/.default</code>. The <code>aud</code> is what you get
+back inside the token: the environment URL itself. Dataverse checks the
+<code>aud</code>.</p>
+<p><strong>5. Why might a query return no records instead of an
+error?</strong></p>
+<p>The security role has the right privilege at User depth, so the
+application user only sees records it owns. Raise the depth for that
+table if the design allows it.</p>
+<h2 id="checklist">Checklist</h2>
+<ul>
+<li>Token request scope is
+<code>https://yourorg.crm.dynamics.com/.default</code></li>
+<li><code>aud</code> in jwt.ms matches the environment URL and region;
+tenant and expiry are right</li>
+<li>Postman Console shows one clean Bearer header, no inherited folder
+auth</li>
+<li>WhoAmI returns 200 with a UserId</li>
+<li>Application user exists in every environment, created with the
+Application (client) ID</li>
+<li>Security role has the privilege the error names, at the right
+depth</li>
+<li>Entity set name and OData query are correct (404 / 400 ruled
+out)</li>
+</ul>
+<h2 id="next-inbound">Next: inbound</h2>
+<p>With the caller getting through both gates, the next parts move real
+data in:</p>
+<ul>
+<li><strong>Part 8:</strong> an HTTP-triggered Function that upserts
+into Dataverse with alternate keys</li>
+<li><strong>Part 9:</strong> bulk inbound with UpsertMultiple, inside
+the service protection limits</li>
+<li><strong>Part 10:</strong> a secure API for partners: API Management,
+validation and idempotency</li>
+<li><strong>Part 11:</strong> scheduled sync with timer triggers and
+delta tracking</li>
+</ul>
+<hr />
+<p><em>Need 1:1 help with Dynamics 365, Power Platform or interview
+prep? <a
+href="https://topmate.io/karthik.ithakota">topmate.io/karthik.ithakota</a></em></p>
+</body></html>
