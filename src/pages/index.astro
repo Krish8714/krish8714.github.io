@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import HandbookBox from '../components/HandbookBox.astro';
 import PostCard from '../components/PostCard.astro';
 import { getCollection } from 'astro:content';
 import { SERIES, url } from '../series';
@@ -25,6 +26,8 @@ const latest = [...posts].sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDa
     </div>
     {V === 'photo' && <img class="hero-logo" src={url('/mark.svg')} alt="DATRIS Labs logo" width="300" height="300" />}
   </section>
+
+  <div class="wrap"><HandbookBox place="home" /></div>
 
   <section class="section wrap" id="series">
     <p class="eyebrow">Pick a series</p>

@@ -1,0 +1,21 @@
+---
+import { url } from '../series';
+interface Props { place: 'home' | 'series' | 'post'; slim?: boolean }
+const { place, slim = false } = Astro.props;
+const buy = `https://topmate.io/karthik.ithakota/2490645?utm_source=blog&utm_medium=${place}&utm_campaign=handbook`;
+const sample = url('/files/integration-handbook-sample-chapter-1.pdf');
+---
+{slim ? (
+  <p class="handbook-slim">📘 Learning this from zero? Start with my book, <strong>The Integration Handbook</strong>. <a href={sample} data-goatcounter-click={`handbook-sample-${place}-top`}>Read Chapter 1 free</a></p>
+) : (
+  <aside class="handbook" aria-label="The Integration Handbook">
+    <p class="handbook-tag">Early Edition · PDF</p>
+    <h2>Dataverse + Azure: <span>The Integration Handbook</span></h2>
+    <p>Learn to connect Dynamics 365 to Azure from zero: queues, retries, security, testing and CI/CD, in 17 chapters with real CRM scenarios and a capstone project.</p>
+    <div class="btn-row">
+      <a class="btn" href={sample} data-goatcounter-click={`handbook-sample-${place}`}>Read Chapter 1 free</a>
+      <a class="btn ghost" href={buy} data-goatcounter-click={`handbook-buy-${place}`}>Get the handbook</a>
+    </div>
+    <p class="handbook-offer">First 20 buyers get 50% off with code <b>EARLY20</b>. Every future update is free.</p>
+  </aside>
+)}

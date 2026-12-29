@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import HandbookBox from '../../components/HandbookBox.astro';
 import { getCollection, render } from 'astro:content';
 import { SERIES, site, url } from '../../series';
 import { extractFaq } from '../../faq';
@@ -9,6 +10,7 @@ export async function getStaticPaths() {
 }
 const { post } = Astro.props;
 const d = post.data;
+const hasBook = d.series === 'azure-functions-dynamics-365';
 const series = SERIES.find(s => s.slug === d.series)!;
 const siblings = (await getCollection('posts')).filter(p => p.data.series === d.series).sort((a, b) => a.data.part - b.data.part);
 const idx = siblings.findIndex(p => p.id === post.id);
@@ -56,7 +58,9 @@ const ld = {
         <ol>{toc.map(h => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ol>
       </details>
     )}
+    {hasBook && <HandbookBox place="post" slim />}
     <div class="prose"><Content /></div>
+    {hasBook && <HandbookBox place="post" />}
     {d.faq && d.faq.length > 0 && (
       <section class="prose faq" id="faq">
         <h2>Quick answers</h2>
