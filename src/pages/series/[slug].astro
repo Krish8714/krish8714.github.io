@@ -1,11 +1,11 @@
 ---
 import Base from '../../layouts/Base.astro';
 import HandbookBox from '../../components/HandbookBox.astro';
-import { getCollection } from 'astro:content';
+import { getPosts } from '../../published';
 import { SERIES, url } from '../../series';
 export async function getStaticPaths() { return SERIES.map(s => ({ params: { slug: s.slug }, props: { s } })); }
 const { s } = Astro.props;
-const posts = (await getCollection('posts')).filter(p => p.data.series === s.slug).sort((a, b) => a.data.part - b.data.part);
+const posts = (await getPosts()).filter(p => p.data.series === s.slug).sort((a, b) => a.data.part - b.data.part);
 const byPart = new Map(posts.map(p => [p.data.part, p]));
 ---
 <Base title={s.title} description={s.description} image={posts[0]?.data.cover}>

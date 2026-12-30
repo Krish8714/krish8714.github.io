@@ -1,9 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
 import PostCard from '../../components/PostCard.astro';
-import { getCollection } from 'astro:content';
+import { getPosts } from '../../published';
 import { SERIES, url } from '../../series';
-const posts = await getCollection('posts');
+const posts = await getPosts();
 const bySeries = (s: string) => posts.filter(p => p.data.series === s).sort((a, b) => a.data.part - b.data.part);
 ---
 <Base title="Series" description="All article series by Karthik Ithakota.">

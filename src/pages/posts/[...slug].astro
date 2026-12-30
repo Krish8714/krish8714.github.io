@@ -1,18 +1,19 @@
 ---
 import Base from '../../layouts/Base.astro';
 import HandbookBox from '../../components/HandbookBox.astro';
-import { getCollection, render } from 'astro:content';
+import { render } from 'astro:content';
+import { getPosts } from '../../published';
 import { SERIES, site, url } from '../../series';
 import { extractFaq } from '../../faq';
 export async function getStaticPaths() {
-  const posts = await getCollection('posts');
+  const posts = await getPosts();
   return posts.map(p => ({ params: { slug: p.id }, props: { post: p } }));
 }
 const { post } = Astro.props;
 const d = post.data;
 const hasBook = ['azure-functions-dynamics-365', 'dataverse-plugins', 'dynamics-365-real-world', 'crm-data-migration'].includes(d.series);
 const series = SERIES.find(s => s.slug === d.series)!;
-const siblings = (await getCollection('posts')).filter(p => p.data.series === d.series).sort((a, b) => a.data.part - b.data.part);
+const siblings = (await getPosts()).filter(p => p.data.series === d.series).sort((a, b) => a.data.part - b.data.part);
 const idx = siblings.findIndex(p => p.id === post.id);
 const prev = idx > 0 ? siblings[idx - 1] : undefined;
 const next = idx < siblings.length - 1 ? siblings[idx + 1] : undefined;

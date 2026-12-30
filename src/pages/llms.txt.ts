@@ -1,10 +1,10 @@
-import { getCollection } from 'astro:content';
+import { getPosts } from '../published';
 import { SERIES, site } from '../series';
 
 // llms.txt: a plain-text map of the site for AI assistants (https://llmstxt.org/)
 export async function GET(context: { site: URL }) {
   const base = new URL(import.meta.env.BASE_URL, context.site).href.replace(/\/$/, '');
-  const posts = await getCollection('posts');
+  const posts = await getPosts();
   const lines: string[] = [
     `# ${site.brand}: Dynamics 365, Dataverse, Power Platform and Azure guides`,
     '',

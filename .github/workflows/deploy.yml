@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Publishes posts whose pubDate has arrived (07:37 and 08:17 IST)
+    - cron: '7 2 * * *'
+    - cron: '47 2 * * *'
 
 permissions:
   contents: read
