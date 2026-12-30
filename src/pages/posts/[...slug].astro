@@ -10,7 +10,7 @@ export async function getStaticPaths() {
 }
 const { post } = Astro.props;
 const d = post.data;
-const hasBook = d.series === 'azure-functions-dynamics-365';
+const hasBook = ['azure-functions-dynamics-365', 'dataverse-plugins', 'dynamics-365-real-world', 'crm-data-migration'].includes(d.series);
 const series = SERIES.find(s => s.slug === d.series)!;
 const siblings = (await getCollection('posts')).filter(p => p.data.series === d.series).sort((a, b) => a.data.part - b.data.part);
 const idx = siblings.findIndex(p => p.id === post.id);
@@ -58,7 +58,7 @@ const ld = {
         <ol>{toc.map(h => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ol>
       </details>
     )}
-    {hasBook && <HandbookBox place="post" slim />}
+    {d.series === 'azure-functions-dynamics-365' && <HandbookBox place="post" slim />}
     <div class="prose"><Content /></div>
     {hasBook && <HandbookBox place="post" />}
     {d.faq && d.faq.length > 0 && (
