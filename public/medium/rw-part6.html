@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta name="robots" content="noindex"><meta charset="utf-8"><link rel="canonical" href="https://krish8714.github.io/posts/dynamics-365-real-world/06-console-app-bulk-updates/"><title>The Console App Nobody Talks About: Updating 200,000 Records in Dataverse</title></head><body><h1>The Console App Nobody Talks About: Updating 200,000 Records in Dataverse</h1>
+<p><em>Part 6 of my Dynamics 365 Real-World Series, and edition #3 of my LinkedIn newsletter, Dynamics 365 in Production.</em></p>
+<p><img src="https://krish8714.github.io/covers/rw-part6.png" alt="The Console App Nobody Talks About: updating 200,000 records in Dataverse" /></p>
+<p>You have 200,000 account records to update. The business wants new credit limits in Dataverse before the month closes.</p>
+<p>You could build a flow. You could build a Durable Function. But this job runs once, and someone needs to watch it, check the failures and rerun them. A plain C# console app fits that well.</p>
+<p>A reader, Ankit Saini, asked me to cover this, along with ExecuteMultiple, ExecuteTransaction and Parallel.ForEach. They all come down to two decisions:</p>
+<ol>
+<li><strong>What goes in each call?</strong> This is batching.</li>
+<li><strong>How many calls run at once?</strong> This is parallelism.</li>
+</ol>
+<h2>Why not update one record at a time?</h2>
+<p>Say one update takes 200 milliseconds, including the network trip. In a simple loop, 200,000 updates take about 11 hours. Most of that time, your app is only waiting for a reply.</p>
+<p>Batching reduces the number of trips. Parallelism makes many trips at the same time.</p>
+<h2>Decision 1: What goes in each call?</h2>
+<p><img alt="What goes in each call: ExecuteMultiple, ExecuteTransaction, CreateMultiple and UpdateMultiple compared" src="https://krish8714.github.io/images/rw-part6-what-goes-in-each-call.png" /></p>
+<p>ExecuteMultiple and ExecuteTransaction take up to 1,000 requests in a call. That is a limit, not a target.</p>
+<p>Two things people miss about UpdateMultiple:</p>
+<ul>
+<li><strong>Not every standard table supports it.</strong> Check your table first.</li>
+<li><strong>Duplicates are ignored without an error.</strong> If the same record is in the batch twice, only the first one is used. Remove duplicates before you send.</li>
+</ul>
+<h2>Decision 2: How many calls run at once?</h2>
+<ul>
+<li><strong>Ask Dataverse for the number.</strong> RecommendedDegreesOfParallelism gives you a value for your environment. Don't guess one.</li>
+<li><strong>Turn off the affinity cookie.</strong> By default, your calls prefer one server. Service protection limits apply per server, so spreading the calls helps with both speed and 429s.</li>
+<li><strong>Pick the right loop for your .NET version.</strong> On .NET Framework with CrmServiceClient, use Parallel.ForEach and give each thread its own Clone(). On modern .NET with ServiceClient, use Parallel.ForEachAsync with the async methods.</li>
+</ul>
+<h2>The code</h2>
+<p><strong>What this code does:</strong> it reads updates.csv, removes duplicates and splits the rows into batches of 100. The batches run in parallel, using the number Dataverse recommends. Each batch tries the fast bulk update first. If that fails, it goes again with ExecuteMultiple, so the good rows still save. Only the failed rows are written to failed.csv.</p>
+<pre>using System.Collections.Concurrent;<br>using Microsoft.PowerPlatform.Dataverse.Client;<br>using Microsoft.Xrm.Sdk;<br>using Microsoft.Xrm.Sdk.Messages;<br><br>const int BatchSize = 100; // Start small and raise it only after measuring<br><br>var connectionString = Environment.GetEnvironmentVariable(&quot;DATAVERSE_CONN&quot;)<br>    ?? throw new InvalidOperationException(&quot;Set DATAVERSE_CONN first.&quot;);<br><br>using var client = new ServiceClient(connectionString)<br>{<br>    EnableAffinityCookie = false // Spread requests across the servers<br>};<br><br>if (!client.IsReady)<br>    throw new InvalidOperationException($&quot;Connection failed: {client.LastError}&quot;);<br><br>List&lt;Entity&gt; records = LoadRecords(&quot;updates.csv&quot;);<br>var failed = new ConcurrentBag&lt;(Guid Id, string Error)&gt;();<br><br>var options = new ParallelOptions<br>{<br>    MaxDegreeOfParallelism = Math.Max(1, client.RecommendedDegreesOfParallelism)<br>};<br><br>await Parallel.ForEachAsync(records.Chunk(BatchSize), options, async (batch, token) =&gt;<br>{<br>    try<br>    {<br>        // Fast path: one bulk update for the whole batch<br>        await client.ExecuteAsync(new UpdateMultipleRequest<br>        {<br>            Targets = new EntityCollection(batch) { EntityName = batch[0].LogicalName }<br>        }, token);<br>    }<br>    catch (Exception)<br>    {<br>        // The batch failed, so retry it row by row to find the bad rows<br>        await UpdateOneByOneAsync(batch, token);<br>    }<br>});<br><br>File.WriteAllLines(&quot;failed.csv&quot;,<br>    failed.Select(f =&gt; $&quot;{f.Id},\&quot;{f.Error.Replace(&quot;\&quot;&quot;, &quot;\&quot;\&quot;&quot;)}\&quot;&quot;));<br><br>Console.WriteLine($&quot;Total: {records.Count}, failed: {failed.Count}&quot;);<br><br>async Task UpdateOneByOneAsync(Entity[] batch, CancellationToken token)<br>{<br>    var requests = new OrganizationRequestCollection();<br>    foreach (var record in batch)<br>        requests.Add(new UpdateRequest { Target = record });<br><br>    try<br>    {<br>        var response = (ExecuteMultipleResponse)await client.ExecuteAsync(new ExecuteMultipleRequest<br>        {<br>            Requests = requests,<br>            Settings = new ExecuteMultipleSettings<br>            {<br>                ContinueOnError = true,  // Save the good rows<br>                ReturnResponses = false  // Return only the failures<br>            }<br>        }, token);<br><br>        foreach (var item in response.Responses.Where(r =&gt; r.Fault != null))<br>            failed.Add((batch[item.RequestIndex].Id, item.Fault.Message));<br>    }<br>    catch (Exception ex)<br>    {<br>        // The whole call failed (timeout, network). Log every row for the rerun.<br>        foreach (var record in batch)<br>            failed.Add((record.Id, ex.Message));<br>    }<br>}<br><br>// updates.csv has a header row, then: accountid,creditlimit<br>static List&lt;Entity&gt; LoadRecords(string path) =&gt;<br>    File.ReadLines(path).Skip(1)<br>        .Select(line =&gt; line.Split(','))<br>        .Select(c =&gt; new Entity(&quot;account&quot;, Guid.Parse(c[0]))<br>        {<br>            [&quot;creditlimit&quot;] = new Money(decimal.Parse(c[1],<br>                System.Globalization.CultureInfo.InvariantCulture))<br>        })<br>        .DistinctBy(e =&gt; e.Id)<br>        .ToList();</pre>
+<p>Two details matter here:</p>
+<ul>
+<li><strong>RequestIndex</strong> tells you which record failed. Don't use the position in the response list. When only failures come back, position 0 is the first failure, not the first record.</li>
+<li><strong>The second catch</strong> handles a call that fails completely, such as a timeout. Without it, one network problem stops the run and you lose the list of failures.</li>
+</ul>
+<p>Sending the same update twice is safe here, because it sets the same value again. Creates are different. A retry after a timeout can create duplicates, so use UpsertMultiple with an alternate key for those.</p>
+<h2>Tested in my lab</h2>
+<p>I tried the same steps on 50 accounts in my Dataverse lab, through the Web API. Every account started with a credit limit of ₹1,000. I sent ₹5,000 for all of them, but put a bad value in rows 17 and 33.</p>
+<p><strong>Step 1: the bulk update.</strong> It failed, and nothing was saved. All 50 accounts still show ₹1,000:</p>
+<p><img alt="Account list in the LoanHub app after the failed bulk update: 50 rows, credit limits still 1,000 rupees" src="https://krish8714.github.io/images/rw-part6-after-bulk-update.png" /></p>
+<p><strong>Step 2: the same batch, row by row.</strong> 48 accounts moved to ₹5,000. Only 17 and 33 stayed behind, and the response told me exactly which two failed:</p>
+<p><img alt="Account list after the row-by-row retry: accounts 17 and 33 still at 1,000 rupees, the rest at 5,000" src="https://krish8714.github.io/images/rw-part6-after-row-by-row.png" /></p>
+<h2>When something goes wrong</h2>
+<p>After the last edition, Timir Das made a good point: 429s hurt more than 401 or 403, and people rarely design for them. (That edition was about <a href="https://krish8714.github.io/posts/azure-functions-dynamics-365/07-token-valid-401-403/">401 vs 403</a>.)</p>
+<p><strong>You start seeing 429s.</strong> ServiceClient waits and retries for you, so the run gets slower instead of failing. Don't add your own retry loop on top. Big batches use up execution time, and many threads use up concurrent requests, so reduce one of them and measure again.</p>
+<p><strong>The run is slow with no 429s.</strong> Look at the plugins and flows on the table. Your update triggers them for every record. Agree with the business which ones must run. Also send only the columns that change.</p>
+<p><strong>The same rows fail every time.</strong> That is a data problem, not a speed problem. Fix the rows in failed.csv and rerun only those.</p>
+<h2>Using AI for this</h2>
+<p>AI is useful before and after the run:</p>
+<ul>
+<li><strong>Before:</strong> give it your column list and ask what could fail, such as missing lookups, wrong option values or text that is too long.</li>
+<li><strong>After:</strong> give it the error messages from failed.csv, without customer data, and ask it to group them by cause. A thousand failures often come from only a few reasons.</li>
+</ul>
+<p>Don't let it choose your batch size. Only a test in your own environment can tell you that.</p>
+<h2>Console app, Function or flow?</h2>
+<ul>
+<li><strong>Console app:</strong> one-time migrations, backfills and bulk fixes that a person watches.</li>
+<li><strong>Azure Functions:</strong> work that repeats, runs on a schedule or reacts to events. For long jobs, use Durable Functions.</li>
+<li><strong>Power Automate:</strong> smaller, event-driven steps that your team wants to maintain without code.</li>
+</ul>
+<h2>Before you run it in production</h2>
+<ol>
+<li>Test in a sandbox with a copy of real data.</li>
+<li>Start with a batch size of 100, or 10 if the table has heavy plugins.</li>
+<li>Run 1,000 records and check them in the app.</li>
+<li>Increase the batch size or the threads, but never both together.</li>
+<li>Save the old values first, so you can go back.</li>
+</ol>
+<p>I go deeper into batching, 429s and the three service protection limits in my book, Dataverse + Azure: The Integration Handbook. You can get it on <a href="https://topmate.io/karthik.ithakota/2490645">Topmate</a> or <a href="https://leanpub.com/dataverse-azure-integration-handbook">Leanpub</a>.</p>
+<p>What do you still use console apps for?</p>
+</body></html>

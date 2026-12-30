@@ -23,8 +23,8 @@ export const SERIES: Series[] = [
     short: 'Real-World Series',
     title: 'Dynamics 365 Real-World Series',
     tagline: 'One lending bank, built end to end, the way real projects need it.',
-    description: 'A lending bank built in Dynamics 365 step by step: the data model, security, where logic should live, how to think like an architect, and model-driven apps with business process flows.',
-    plannedParts: 6,
+    description: 'A lending bank built in Dynamics 365 step by step: the data model, security, where logic should live, how to think like an architect, model-driven apps with business process flows, and bulk updates from a console app.',
+    plannedParts: 7,
   },
   {
     slug: 'crm-data-migration',
